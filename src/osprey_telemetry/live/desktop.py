@@ -1,5 +1,6 @@
 """Small native desktop launcher for CAN3 capture."""
 from pathlib import Path
+import math
 import os
 import queue
 import re
@@ -20,8 +21,8 @@ def main(root=None):
     project = Path(root) if root else Path(__file__).resolve().parents[3]
     window = tk.Tk()
     window.title('Osprey Racing · Telemetry')
-    window.geometry('820x700')
-    window.minsize(700, 600)
+    window.geometry('860x780')
+    window.minsize(820, 720)
     controller = SessionController(project)
     style = ttk.Style(window)
     style.configure('Title.TLabel', font=('Helvetica', 20, 'bold'))
@@ -32,8 +33,15 @@ def main(root=None):
     outer.pack(fill='both', expand=True)
     outer.columnconfigure(0, weight=1)
     outer.rowconfigure(6, weight=1)
-    ttk.Label(outer, text='Osprey Racing', style='Title.TLabel').grid(row=0, column=0, sticky='w')
-    ttk.Label(outer, text='Name a run, check the connection, and start recording.', style='Subtitle.TLabel').grid(row=1, column=0, sticky='w', pady=(4, 18))
+    try:
+        logo = tk.PhotoImage(master=window, file=str(project / 'data/images/logo.png'))
+        scale = max(1, math.ceil(logo.width() / 650), math.ceil(logo.height() / 145))
+        scale = math.ceil(scale / 0.4)
+        window.logo_image = logo.subsample(scale, scale)  # Keep Tk's image alive.
+        ttk.Label(outer, image=window.logo_image).grid(row=0, column=0, sticky='w')
+    except tk.TclError:
+        ttk.Label(outer, text='Osprey Racing', style='Title.TLabel').grid(row=0, column=0, sticky='w')
+    ttk.Label(outer, text='Telemetry · Name a run, check the connection, and start recording.', style='Subtitle.TLabel').grid(row=1, column=0, sticky='w', pady=(8, 18))
 
     fields = ttk.LabelFrame(outer, text='Session', padding=14)
     fields.grid(row=2, column=0, sticky='ew')
@@ -42,7 +50,6 @@ def main(root=None):
     location = tk.StringVar(value='shop')
     driver = tk.StringVar(value='no-driver')
     selected_port = tk.StringVar()
-    baud = tk.StringVar(value='115200')
     preview = tk.StringVar()
     ttk.Label(fields, text='Location').grid(row=0, column=0, sticky='w')
     ttk.Label(fields, text='Driver').grid(row=0, column=1, sticky='w', padx=(16, 0))
@@ -51,11 +58,8 @@ def main(root=None):
     driver_entry = ttk.Entry(fields, textvariable=driver)
     driver_entry.grid(row=1, column=1, sticky='ew', padx=(16, 0), pady=(4, 12))
     ttk.Label(fields, text='Receiver serial port').grid(row=2, column=0, sticky='w')
-    ttk.Label(fields, text='Baud rate').grid(row=2, column=1, sticky='w', padx=(16, 0))
     ports = ttk.Combobox(fields, textvariable=selected_port, state='readonly')
-    ports.grid(row=3, column=0, sticky='ew', pady=(4, 10))
-    baud_box = ttk.Combobox(fields, textvariable=baud, state='readonly', values=['57600', '115200', '230400'])
-    baud_box.grid(row=3, column=1, sticky='ew', padx=(16, 0), pady=(4, 10))
+    ports.grid(row=3, column=0, columnspan=2, sticky='ew', pady=(4, 10))
     ttk.Label(fields, text='Session name · Eastern time', style='Subtitle.TLabel').grid(row=4, column=0, columnspan=2, sticky='w')
     ttk.Label(fields, textvariable=preview, wraplength=720).grid(row=5, column=0, columnspan=2, sticky='w', pady=(4, 0))
 
@@ -90,11 +94,16 @@ def main(root=None):
     log.pack(fill='both', expand=True)
     recording = tk.StringVar(value='Local recording path will appear after capture starts.')
     ttk.Label(outer, textvariable=recording, wraplength=750, style='Subtitle.TLabel').grid(row=7, column=0, sticky='w', pady=(8, 6))
-    links = ttk.Frame(outer)
+    links = ttk.LabelFrame(outer, text='Grafana + InfluxDB', padding=10)
     links.grid(row=8, column=0, sticky='ew')
-    ttk.Button(links, text='Live dashboard', command=lambda: webbrowser.open('http://localhost:3000/d/osprey-can3')).pack(side='left')
-    ttk.Button(links, text='Recorded runs', command=lambda: webbrowser.open('http://localhost:3000/d/osprey-recorded')).pack(side='left', padx=8)
-    ttk.Label(links, text='Local recording + InfluxDB · Drive sync after stop', style='Subtitle.TLabel').pack(side='right')
+    services = ttk.Button(links, text='Start Grafana + InfluxDB')
+    services.pack(side='left')
+    live = ttk.Button(links, text='Live dashboard')
+    live.pack(side='left', padx=8)
+    recorded = ttk.Button(links, text='Recorded runs')
+    recorded.pack(side='left')
+    service_status = tk.StringVar(value='Not checked')
+    ttk.Label(links, textvariable=service_status, style='Subtitle.TLabel').pack(side='right', padx=8)
 
     port_devices = {}
     closing = False
@@ -122,11 +131,7 @@ def main(root=None):
         status.set(message)
 
     def inputs():
-        try:
-            value = int(baud.get())
-        except ValueError:
-            raise SetupError('Select a serial baud rate.') from None
-        return port_devices.get(selected_port.get(), ''), value
+        return port_devices.get(selected_port.get(), ''), 115200
 
     def begin():
         try:
@@ -147,6 +152,21 @@ def main(root=None):
             set_state('checking')
         except SetupError as error:
             show_error(str(error))
+
+    def open_services(dashboard=None):
+        try:
+            controller.start_services(dashboard)
+            status_label.configure(foreground='')
+            set_state('checking')
+        except SetupError as error:
+            show_error(str(error))
+
+    def open_dashboard(dashboard):
+        if controller.active:
+            # During capture the services are already running; leave the receiver alone.
+            webbrowser.open('http://localhost:3000/d/' + ('osprey-can3' if dashboard == 'live' else 'osprey-recorded'))
+        else:
+            open_services(dashboard)
 
     def stop_session():
         try:
@@ -172,8 +192,10 @@ def main(root=None):
         busy = state != 'idle'
         for widget in [start, check, refresh, location_entry, driver_entry]:
             widget.configure(state='disabled' if busy else 'normal')
+        services.configure(state='disabled' if busy else 'normal')
+        for button in (live, recorded):
+            button.configure(state='normal' if state in ('idle', 'recording') else 'disabled')
         ports.configure(state='disabled' if busy else 'readonly')
-        baud_box.configure(state='disabled' if busy else 'readonly')
         stop.configure(state='normal' if busy and state != 'stopping' else 'disabled')
         stop.configure(text='Stop & save' if state in ('recording', 'stopping') else 'Cancel')
 
@@ -220,6 +242,10 @@ def main(root=None):
                     append_log('ERROR: ' + value)
                 elif kind == 'docker':
                     docker_status.set('Docker: ' + value.lower())
+                elif kind == 'services':
+                    service_status.set(value)
+                elif kind == 'dashboard':
+                    webbrowser.open('http://localhost:3000/d/' + ('osprey-can3' if value == 'live' else 'osprey-recorded'))
                 elif kind == 'port':
                     port_status.set('Port: ' + value.lower())
                 elif kind == 'session':
@@ -254,6 +280,9 @@ def main(root=None):
     check.configure(command=check_setup)
     refresh.configure(command=refresh_ports)
     open_docker.configure(command=launch_docker)
+    services.configure(command=open_services)
+    live.configure(command=lambda: open_dashboard('live'))
+    recorded.configure(command=lambda: open_dashboard('recorded'))
     window.protocol('WM_DELETE_WINDOW', close)
     refresh_ports()
     update_preview()

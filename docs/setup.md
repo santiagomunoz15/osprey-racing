@@ -45,7 +45,10 @@ Tk package; for Python 3.12, run `brew install python-tk@3.12`. On Linux, instal
 your distribution's Tkinter package for the selected Python version.
 
 Launch with `python scripts/telemetry-gui.py`. On macOS, double-clicking
-`Telemetry.command` uses the checkout's `.venv` automatically. Command-line-only
+`Telemetry.command` uses the checkout's `.venv` automatically and closes its
+dedicated Terminal window after a clean GUI exit. Windows with other tabs are
+left open. macOS may request permission to control Terminal on first use.
+Command-line-only
 installations can use `.[live]` instead of `.[gui]` and do not need Tk.
 
 ## Configure local credentials and storage

@@ -145,12 +145,62 @@ class SessionController:
         self.emit('docker', 'Ready')
         check_port(port, baud)
         self.emit('port', 'Available')
+        self._check_configuration(docker)
+        return docker
+
+    def _check_configuration(self, docker):
         if not (self.root / '.env').is_file():
             raise SetupError('Local credentials are missing. Run python scripts/setup-env.py once, then retry.')
         config = command([docker, 'compose', 'config', '--quiet'], self.root)
         if config.returncode:
             raise SetupError('Telemetry configuration is incomplete. Check .env and the setup guide.')
-        return docker
+
+    def _wait_for_service(self, name, url):
+        deadline = time.monotonic() + 45
+        while not self.cancel.is_set():
+            try:
+                with urlopen(url, timeout=2) as response:
+                    if response.status == 200:
+                        return
+            except (URLError, OSError):
+                pass
+            if time.monotonic() >= deadline:
+                raise SetupError(f'{name} did not become ready. Check Docker Desktop and retry.')
+            self.cancel.wait(0.5)
+
+    def _start_services(self, docker, include_grafana=False):
+        self.emit('state', 'preparing')
+        self.emit('status', 'Starting InfluxDB and Grafana…')
+        self.emit('services', 'Starting…')
+        result = command([docker, 'compose', 'up', '-d', 'influxdb', 'grafana'], self.root, timeout=90)
+        if result.returncode:
+            raise SetupError('Telemetry services could not start. Check Docker Desktop and the setup guide.')
+        from .usb_receiver import load_env
+        load_env(self.root / '.env')
+        health = os.getenv('INFLUX_URL', 'http://127.0.0.1:8086').rstrip('/') + '/health'
+        self._wait_for_service('InfluxDB', health)
+        if include_grafana and not self.cancel.is_set():
+            self._wait_for_service('Grafana', 'http://127.0.0.1:3000/api/health')
+        if not self.cancel.is_set():
+            self.emit('services', 'Ready')
+
+    def start_services(self, dashboard=None):
+        """Start the viewing stack without touching serial or creating a run."""
+        if dashboard not in (None, 'live', 'recorded'):
+            raise SetupError('Choose the live or recorded dashboard.')
+        def work():
+            self.emit('state', 'checking')
+            docker = check_docker(self.root)
+            self.emit('docker', 'Ready')
+            self._check_configuration(docker)
+            if self.cancel.is_set():
+                return
+            self._start_services(docker, include_grafana=True)
+            if not self.cancel.is_set():
+                self.emit('status', 'Grafana and InfluxDB are ready. Open a dashboard to view telemetry.')
+                if dashboard:
+                    self.emit('dashboard', dashboard)
+        self._begin(work)
 
     def check(self, port, baud):
         def work():
@@ -165,26 +215,7 @@ class SessionController:
             docker = self._preflight(port, baud)
             if self.cancel.is_set():
                 return
-            self.emit('state', 'preparing')
-            self.emit('status', 'Starting InfluxDB and Grafana…')
-            result = command([docker, 'compose', 'up', '-d', 'influxdb', 'grafana'], self.root, timeout=90)
-            if result.returncode:
-                raise SetupError('Telemetry services could not start. Check Docker Desktop and the setup guide.')
-            # Give InfluxDB time to become available without blocking the window.
-            from .usb_receiver import load_env
-            load_env(self.root / '.env')
-            health = os.getenv('INFLUX_URL', 'http://127.0.0.1:8086').rstrip('/') + '/health'
-            deadline = time.monotonic() + 45
-            while not self.cancel.is_set():
-                try:
-                    with urlopen(health, timeout=2) as response:
-                        if response.status == 200:
-                            break
-                except (URLError, OSError):
-                    pass
-                if time.monotonic() >= deadline:
-                    raise SetupError('InfluxDB did not become ready. No receiver session was started.')
-                self.cancel.wait(0.5)
+            self._start_services(docker)
             if self.cancel.is_set():
                 return
             # Recheck just before opening: another application may have claimed the port.

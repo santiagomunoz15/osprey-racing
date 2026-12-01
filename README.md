@@ -8,7 +8,8 @@ to the team's Google Drive folder.
 For capture, double-click **[Telemetry.command](Telemetry.command)** on macOS,
 or run `python scripts/telemetry-gui.py` in the project environment. The desktop
 launcher names sessions, checks Docker and serial-port availability, starts
-InfluxDB/Grafana, and provides recording controls and dashboard links.
+InfluxDB/Grafana, and provides recording controls and dashboard links. The services
+can also be started on their own to review saved runs without a receiver.
 
 - [First-time setup](docs/setup.md): install dependencies, configure credentials and Drive, and prepare the ESP32.
 - [Daily operation](docs/session-quickstart.md): start a named run, stop, review, share and replay recordings.

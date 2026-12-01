@@ -17,6 +17,39 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class LauncherTests(unittest.TestCase):
+    def test_viewing_starts_both_services_without_receiver_or_port(self):
+        controller = launcher.SessionController(ROOT)
+        response = unittest.mock.MagicMock()
+        response.__enter__.return_value.status = 200
+        with patch.object(launcher, 'check_docker', return_value='docker'), \
+             patch.object(controller, '_check_configuration'), \
+             patch.object(launcher, 'command', return_value=subprocess.CompletedProcess([], 0)) as command, \
+             patch.object(launcher, 'urlopen', return_value=response) as health, \
+             patch.object(launcher, 'check_port') as port, \
+             patch.object(launcher.subprocess, 'Popen') as receiver:
+            controller.start_services('recorded')
+            controller.worker.join(3)
+            self.assertFalse(controller.active)
+            self.assertEqual(command.call_args.args[0], ['docker', 'compose', 'up', '-d', 'influxdb', 'grafana'])
+            self.assertEqual(health.call_count, 2)
+            self.assertEqual(health.call_args.args[0], 'http://127.0.0.1:3000/api/health')
+            port.assert_not_called()
+            receiver.assert_not_called()
+        self.assertIn(('dashboard', 'recorded'), list(controller.events.queue))
+
+    def test_failed_services_do_not_open_dashboard(self):
+        controller = launcher.SessionController(ROOT)
+        with patch.object(launcher, 'check_docker', return_value='docker'), \
+             patch.object(controller, '_check_configuration'), \
+             patch.object(launcher, 'command', return_value=subprocess.CompletedProcess([], 1)), \
+             patch.object(launcher, 'urlopen') as health:
+            controller.start_services('live')
+            controller.worker.join(3)
+            health.assert_not_called()
+        events = list(controller.events.queue)
+        self.assertTrue(any(kind == 'error' for kind, value in events))
+        self.assertFalse(any(kind == 'dashboard' for kind, value in events))
+
     def test_names_use_eastern_time_and_normalize_fields(self):
         winter = datetime(2026, 12, 1, 17, 30, tzinfo=timezone.utc)
         summer = datetime(2026, 7, 1, 17, 30, tzinfo=timezone.utc)

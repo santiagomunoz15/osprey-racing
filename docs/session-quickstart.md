@@ -6,13 +6,13 @@ with its Python environment activated. On this laptop the project is at
 
 ## Desktop launcher
 
-On macOS, double-click **Telemetry.command** in the project folder. On other
+On macOS, double-click **Telemetry.command** in the project folder in Finder. On other
 systems, activate the project environment and run `python scripts/telemetry-gui.py`.
 
 1. Connect the ground receiver and close Arduino Serial Monitor or other receivers.
 2. Enter **Location** and **Driver** (defaults: `shop`, `no-driver`). The launcher
    adds the actual start date/time in Eastern time automatically.
-3. Select the USB serial port and baud rate (currently **115200**). Use
+3. Select the USB serial port. The launcher uses **115200 baud** automatically. Use
    **Refresh ports** after connecting hardware.
 4. Click **Check setup** to verify Docker and port availability. If Docker is
    stopped, click **Open Docker**, wait for its engine, and check again.
@@ -23,6 +23,12 @@ systems, activate the project environment and run `python scripts/telemetry-gui.
 6. Click **Stop & save** and wait for completion and the Drive-copy log. Closing
    the window during capture requests the same stop and waits for cleanup.
    InfluxDB and Grafana remain running. Use **Recorded runs** to review the run.
+
+To review data without the car connected, click **Start Grafana + InfluxDB**.
+This starts the two services without opening a serial port or creating a session.
+**Live dashboard** and **Recorded runs** also start both services when the launcher
+is idle, wait for readiness, then open the selected dashboard in the browser.
+During capture, these buttons open the dashboards while recording continues.
 
 The launcher reports a busy port and leaves its owning application running.
 The local JSONL recording is written continuously. If shutdown reports buffered
