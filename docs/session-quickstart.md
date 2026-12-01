@@ -9,7 +9,8 @@ with its Python environment activated. On this laptop the project is at
 On macOS, double-click **Telemetry.command** in the project folder in Finder. On other
 systems, activate the project environment and run `python scripts/telemetry-gui.py`.
 
-1. Connect the ground receiver and close Arduino Serial Monitor or other receivers.
+1. Open the **Telemetry Setup** tab, connect the ground receiver, and close Arduino Serial
+   Monitor or other receivers.
 2. Enter **Location** and **Driver** (defaults: `shop`, `no-driver`). The launcher
    adds the actual start date/time in Eastern time automatically.
 3. Select the USB serial port. The launcher uses **115200 baud** automatically. Use
@@ -29,6 +30,26 @@ This starts the two services without opening a serial port or creating a session
 **Live dashboard** and **Recorded runs** also start both services when the launcher
 is idle, wait for readiness, then open the selected dashboard in the browser.
 During capture, these buttons open the dashboards while recording continues.
+
+### Verify channels in the launcher
+
+Start a session from **Telemetry Setup**, then open the **Channel health** tab at the top
+of the window. Session controls remain available beneath both tabs.
+All 27 configured CAN IDs are listed, with status, received frames per second,
+time since the last reading, total frames and unsigned/signed raw values.
+
+- **Receiving** (green): a valid channel message arrived within two seconds.
+- **Stale** (yellow): the channel was seen but has not updated for over two seconds.
+- **No data** (red): the channel has not been seen during this session.
+- **Stopped**: capture has ended; the last session's counts remain visible.
+
+Health updates about once per second directly from the serial reader, independently
+of InfluxDB writes. Rates average the last five seconds (or elapsed time for a
+new session) and measure messages received by the laptop, rather than the dash's
+original CAN transmit rate. Raw values precede dashboard scaling/calibration.
+A zero sensor value still counts as received data. New sessions reset the table.
+Use the **Receiver log** on **Telemetry Setup** for connection and database errors. Arduino Serial Monitor
+must stay closed while the Python receiver owns the port.
 
 The launcher reports a busy port and leaves its owning application running.
 The local JSONL recording is written continuously. If shutdown reports buffered

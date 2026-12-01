@@ -2,6 +2,7 @@
 from .recording import Recording
 import argparse
 import logging
+import json
 import math
 import os
 from pathlib import Path
@@ -111,6 +112,18 @@ class InfluxWriter:
 def collect(args, inbox, stop, stats, recording=None):
     """USB reads continue in this thread while the main thread writes batches."""
     last_timestamp = 0
+    from .channel_health import ChannelHealth
+    health = ChannelHealth() if getattr(args, 'channel_health', False) else None
+    last_report = 0
+
+    def report_health(force=False):
+        nonlocal last_report
+        now = time.monotonic()
+        if health is not None and (force or now - last_report >= 1):
+            print('CHANNEL_HEALTH ' + json.dumps(health.snapshot(), separators=(',', ':')), flush=True)
+            last_report = now
+
+    report_health(force=True)
 
     def accept(line):
         nonlocal last_timestamp
@@ -127,6 +140,8 @@ def collect(args, inbox, stop, stats, recording=None):
             stats["invalid"] += 1
             return
         stats["received"] += 1
+        if health is not None:
+            health.observe(point)
         if args.local_only:
             return
         try:
@@ -141,15 +156,17 @@ def collect(args, inbox, stop, stats, recording=None):
             if stop.is_set():
                 break
             if getattr(args, "protocol", "legacy") == "can3":
-                import json
                 accept(json.dumps({"can_id": int(str(index % 27 + 1), 16), "data": f"{index % 65536:04x}"}))
             else:
                 accept(f"Received Data -> Brake Pressure: {index % 20 / 10} | Throttle: {index % 101}%")
+            report_health()
             deadline += 1 / args.rate
             stop.wait(max(0, deadline - time.monotonic()))
+        report_health(force=True)
         return
     import serial
     while not stop.is_set():
+        report_health()
         framer = LineFramer()
         try:
             with serial.Serial(args.port, args.baud, timeout=0.1) as connection:
@@ -157,12 +174,14 @@ def collect(args, inbox, stop, stats, recording=None):
                 while not stop.is_set():
                     for line in framer.feed(connection.read(max(1, min(connection.in_waiting, 4096)))):
                         accept(line)
+                    report_health()
                     if framer.discarded:
                         stats["invalid"] += framer.discarded
                         framer.discarded = 0
         except serial.SerialException:
             LOG.warning("USB unavailable; reconnecting in 2 seconds")
             stop.wait(2)
+    report_health(force=True)
 
 
 def main():
@@ -176,6 +195,7 @@ def main():
     parser.add_argument("--samples", type=int, default=100)
     parser.add_argument("--rate", type=float, default=50, help="Simulation messages per second")
     parser.add_argument("--dry-run", action="store_true", help="Print measurements without database writes")
+    parser.add_argument("--channel-health", action="store_true", help="Emit per-channel receive health once per second")
     parser.add_argument("--stop-file", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--sync-dir", type=Path, help="Copy closed recording to an existing Drive folder; otherwise use RECORDING_SYNC_DIR")
     parser.add_argument("--record", type=Path, help="New JSONL recording path (never overwritten)")

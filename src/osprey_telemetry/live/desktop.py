@@ -1,6 +1,8 @@
 """Small native desktop launcher for CAN3 capture."""
 from pathlib import Path
 import math
+import json
+import time
 import os
 import queue
 import re
@@ -9,6 +11,8 @@ import sys
 import webbrowser
 
 from .launcher import SessionController, SetupError, session_name
+from .can3 import CHANNELS
+from .channel_health import ChannelHealth
 
 
 def main(root=None):
@@ -32,7 +36,7 @@ def main(root=None):
     outer = ttk.Frame(window, padding=22)
     outer.pack(fill='both', expand=True)
     outer.columnconfigure(0, weight=1)
-    outer.rowconfigure(6, weight=1)
+    outer.rowconfigure(2, weight=1)
     try:
         logo = tk.PhotoImage(master=window, file=str(project / 'data/images/logo.png'))
         scale = max(1, math.ceil(logo.width() / 650), math.ceil(logo.height() / 145))
@@ -43,8 +47,18 @@ def main(root=None):
         ttk.Label(outer, text='Osprey Racing', style='Title.TLabel').grid(row=0, column=0, sticky='w')
     ttk.Label(outer, text='Telemetry · Name a run, check the connection, and start recording.', style='Subtitle.TLabel').grid(row=1, column=0, sticky='w', pady=(8, 18))
 
-    fields = ttk.LabelFrame(outer, text='Session', padding=14)
-    fields.grid(row=2, column=0, sticky='ew')
+    notebook = ttk.Notebook(outer)
+    notebook.grid(row=2, column=0, sticky='nsew', pady=(0, 12))
+    channel_tab = ttk.Frame(notebook, padding=10)
+    setup_tab = ttk.Frame(notebook, padding=10)
+    notebook.add(setup_tab, text='Telemetry Setup')
+    notebook.add(channel_tab, text='Channel health')
+    notebook.select(setup_tab)
+    setup_tab.columnconfigure(0, weight=1)
+    setup_tab.rowconfigure(4, weight=1)
+
+    fields = ttk.LabelFrame(setup_tab, text='Session', padding=14)
+    fields.grid(row=0, column=0, sticky='ew')
     fields.columnconfigure(0, weight=1)
     fields.columnconfigure(1, weight=1)
     location = tk.StringVar(value='shop')
@@ -63,39 +77,66 @@ def main(root=None):
     ttk.Label(fields, text='Session name · Eastern time', style='Subtitle.TLabel').grid(row=4, column=0, columnspan=2, sticky='w')
     ttk.Label(fields, textvariable=preview, wraplength=720).grid(row=5, column=0, columnspan=2, sticky='w', pady=(4, 0))
 
-    status_frame = ttk.Frame(outer)
-    status_frame.grid(row=3, column=0, sticky='ew', pady=12)
+    status_frame = ttk.Frame(setup_tab)
+    status_frame.grid(row=1, column=0, sticky='ew', pady=12)
     docker_status = tk.StringVar(value='Docker: not checked')
     port_status = tk.StringVar(value='Port: not checked')
     ttk.Label(status_frame, textvariable=docker_status).pack(side='left')
     ttk.Label(status_frame, textvariable=port_status).pack(side='left', padx=24)
     status = tk.StringVar(value='Ready when you are. Close Arduino Serial Monitor before starting.')
     status_label = ttk.Label(outer, textvariable=status, wraplength=750)
-    status_label.grid(row=4, column=0, sticky='w', pady=(0, 10))
+    status_label.grid(row=3, column=0, sticky='w', pady=(0, 10))
 
     buttons = ttk.Frame(outer)
-    buttons.grid(row=5, column=0, sticky='ew', pady=(0, 12))
+    buttons.grid(row=4, column=0, sticky='ew', pady=(0, 12))
     start = ttk.Button(buttons, text='Start session', style='Start.TButton')
     start.pack(side='left')
     stop = ttk.Button(buttons, text='Stop & save', state='disabled')
     stop.pack(side='left', padx=(8, 18))
-    check = ttk.Button(buttons, text='Check setup')
+    setup_buttons = ttk.Frame(setup_tab)
+    setup_buttons.grid(row=2, column=0, sticky='ew', pady=(0, 12))
+    check = ttk.Button(setup_buttons, text='Check setup')
     check.pack(side='left')
-    refresh = ttk.Button(buttons, text='Refresh ports')
+    refresh = ttk.Button(setup_buttons, text='Refresh ports')
     refresh.pack(side='left', padx=8)
-    open_docker = ttk.Button(buttons, text='Open Docker')
+    open_docker = ttk.Button(setup_buttons, text='Open Docker')
     open_docker.pack(side='left')
 
-    log_frame = ttk.LabelFrame(outer, text='Receiver activity', padding=8)
-    log_frame.grid(row=6, column=0, sticky='nsew')
+    log_frame = ttk.LabelFrame(setup_tab, text='Receiver log', padding=8)
+    log_frame.grid(row=4, column=0, sticky='nsew', pady=(12, 0))
     counters = tk.StringVar(value='Received 0    Written 0    Invalid 0    Dropped 0')
+    ttk.Label(channel_tab, textvariable=counters).pack(anchor='w', pady=(0, 6))
     ttk.Label(log_frame, textvariable=counters).pack(anchor='w', pady=(0, 6))
+    channel_summary = tk.StringVar(value='Start a session to check all 27 channels.')
+    ttk.Label(channel_tab, textvariable=channel_summary).pack(anchor='w', pady=(4, 2))
+    ttk.Label(channel_tab, text='Receive Hz: last 5 seconds · stale after 2 seconds · raw values before scaling', style='Subtitle.TLabel').pack(anchor='w', pady=(0, 4))
+    table_frame = ttk.Frame(channel_tab)
+    table_frame.pack(fill='both', expand=True)
+    columns = ('id', 'channel', 'state', 'hz', 'age', 'count', 'raw')
+    channel_table = ttk.Treeview(table_frame, columns=columns, show='headings', height=10)
+    for key, title, width in zip(columns,
+            ('CAN ID', 'Channel', 'Status', 'Hz', 'Last seen', 'Frames', 'Raw U / S'),
+            (65, 190, 90, 45, 75, 60, 115)):
+        channel_table.heading(key, text=title)
+        channel_table.column(key, width=width, minwidth=40, stretch=key == 'channel')
+    scrollbar = ttk.Scrollbar(table_frame, orient='vertical', command=channel_table.yview)
+    channel_table.configure(yscrollcommand=scrollbar.set)
+    scrollbar.pack(side='right', fill='y')
+    channel_table.pack(side='left', fill='both', expand=True)
+    for tag, color in [('Receiving', '#dcfce7'), ('Stale', '#fef3c7'), ('No data', '#fee2e2'), ('Stopped', '#e2e8f0')]:
+        channel_table.tag_configure(tag, background=color, foreground='#111827')
+    for cid, channel in CHANNELS.items():
+        channel_table.insert('', 'end', iid=str(cid), values=(f'0x{cid:03X}', channel['name'], 'No data', '0.0', '—', 0, '—'), tags=('No data',))
+    health_rows = []
+    health_at = time.monotonic()
+    monitoring = False
+
     log = ScrolledText(log_frame, height=10, wrap='word', state='disabled', font=('Menlo', 10), bg='#111827', fg='#d1d5db', insertbackground='white')
     log.pack(fill='both', expand=True)
     recording = tk.StringVar(value='Local recording path will appear after capture starts.')
-    ttk.Label(outer, textvariable=recording, wraplength=750, style='Subtitle.TLabel').grid(row=7, column=0, sticky='w', pady=(8, 6))
-    links = ttk.LabelFrame(outer, text='Grafana + InfluxDB', padding=10)
-    links.grid(row=8, column=0, sticky='ew')
+    ttk.Label(outer, textvariable=recording, wraplength=750, style='Subtitle.TLabel').grid(row=5, column=0, sticky='w', pady=(8, 6))
+    links = ttk.LabelFrame(setup_tab, text='Grafana + InfluxDB', padding=10)
+    links.grid(row=3, column=0, sticky='ew')
     services = ttk.Button(links, text='Start Grafana + InfluxDB')
     services.pack(side='left')
     live = ttk.Button(links, text='Live dashboard')
@@ -134,10 +175,14 @@ def main(root=None):
         return port_devices.get(selected_port.get(), ''), 115200
 
     def begin():
+        nonlocal health_rows, monitoring
         try:
             device, speed = inputs()
             session_name(location.get(), driver.get())
             controller.start(device, speed, location.get(), driver.get())
+            health_rows = []
+            monitoring = False
+            render_health()
             counters.set('Received 0    Written 0    Invalid 0    Dropped 0')
             recording.set('Waiting for the receiver to create its recording…')
             status_label.configure(foreground='')
@@ -199,7 +244,46 @@ def main(root=None):
         stop.configure(state='normal' if busy and state != 'stopping' else 'disabled')
         stop.configure(text='Stop & save' if state in ('recording', 'stopping') else 'Cancel')
 
+    def render_health():
+        rows = {row['can_id']: row for row in health_rows}
+        fresh = stale = missing = 0
+        for cid, channel in CHANNELS.items():
+            row = rows.get(cid)
+            age = None if row is None or row['age'] is None else row['age'] + max(0, time.monotonic() - health_at)
+            if age is None:
+                state = 'No data'
+                missing += 1
+            elif not monitoring:
+                state = 'Stopped'
+            elif age > ChannelHealth.stale_after:
+                state = 'Stale'
+                stale += 1
+            else:
+                state = 'Receiving'
+                fresh += 1
+            raw = '—' if row is None or row['raw'] is None else f"{row['raw'][0]} / {row['raw'][1]}"
+            hz = row['hz'] if row and monitoring and age is not None and age < 5 else 0
+            channel_table.item(str(cid), values=(f'0x{cid:03X}', channel['name'], state, f'{hz:.1f}',
+                '—' if age is None else f'{age:.1f}s', row['count'] if row else 0, raw), tags=(state,))
+        if monitoring:
+            channel_summary.set(f'{fresh}/27 receiving · {stale} stale · {missing} not seen')
+        else:
+            channel_summary.set('Capture stopped · last session counts retained' if health_rows else 'Start a session to check all 27 channels.')
+
+    def health_tick():
+        render_health()
+        window.after(500, health_tick)
+
     def append_log(line):
+        nonlocal health_rows, health_at
+        if line.startswith('CHANNEL_HEALTH '):
+            try:
+                health_rows = json.loads(line.split(' ', 1)[1])
+                health_at = time.monotonic()
+                render_health()
+                return
+            except (ValueError, TypeError, KeyError):
+                line = 'Could not read channel health update.'
         log.configure(state='normal')
         log.insert('end', line + '\n')
         if int(log.index('end-1c').split('.')[0]) > 500:
@@ -230,11 +314,17 @@ def main(root=None):
                 append_log(f'NOTE: {pending} buffered points may need replay from the local recording.')
 
     def poll():
+        nonlocal monitoring
         try:
             while True:
                 kind, value = controller.events.get_nowait()
                 if kind == 'state':
+                    if value == 'recording':
+                        monitoring = True
+                    elif value == 'idle':
+                        monitoring = False
                     set_state(value)
+                    render_health()
                 elif kind == 'status':
                     status.set(value)
                 elif kind == 'error':
@@ -286,6 +376,7 @@ def main(root=None):
     window.protocol('WM_DELETE_WINDOW', close)
     refresh_ports()
     update_preview()
+    health_tick()
     window.after(100, poll)
     try:
         window.mainloop()

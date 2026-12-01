@@ -224,7 +224,7 @@ class SessionController:
             with tempfile.TemporaryDirectory(prefix='osprey-session-') as temporary:
                 marker = Path(temporary) / 'stop'
                 argv = [sys.executable, '-u', str(self.root / 'scripts/receive-usb.py'),
-                        '--port', port, '--baud', str(baud), '--session', name, '--stop-file', str(marker)]
+                        '--port', port, '--baud', str(baud), '--session', name, '--stop-file', str(marker), '--channel-health']
                 with self.lock:
                     if self.cancel.is_set():
                         return
