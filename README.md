@@ -5,6 +5,11 @@ them to local InfluxDB and a JSONL recovery recording. Grafana displays live
 readings and saved runs. Completed USB recordings can be copied automatically
 to the team's Google Drive folder.
 
+For capture, double-click **[Telemetry.command](Telemetry.command)** on macOS,
+or run `python scripts/telemetry-gui.py` in the project environment. The desktop
+launcher names sessions, checks Docker and serial-port availability, starts
+InfluxDB/Grafana, and provides recording controls and dashboard links.
+
 - [First-time setup](docs/setup.md): install dependencies, configure credentials and Drive, and prepare the ESP32.
 - [Daily operation](docs/session-quickstart.md): start a named run, stop, review, share and replay recordings.
 - [Technical reference](docs/technical-reference.md): data format, channel map, factors, thresholds and troubleshooting details.

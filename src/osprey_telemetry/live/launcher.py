@@ -1,0 +1,230 @@
+"""Desktop-launcher operations, independent of the GUI toolkit."""
+from datetime import datetime
+import os
+from pathlib import Path
+import queue
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from urllib.error import URLError
+from urllib.request import urlopen
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+
+class SetupError(RuntimeError):
+    pass
+
+
+def session_name(location, driver, started=None):
+    parts = [location.strip().lower(), driver.strip().lower()]
+    if not all(re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', p) for p in parts):
+        raise SetupError('Use letters, numbers and hyphens for location and driver. Use no-driver for a stationary test.')
+    try:
+        eastern = ZoneInfo('America/New_York')
+    except ZoneInfoNotFoundError:
+        raise SetupError('Eastern timezone data is missing. Install the GUI dependencies: pip install -e ".[gui]"') from None
+    now = datetime.now(eastern) if started is None else started.astimezone(eastern)
+    return now.strftime('%Y-%m-%d__%H-%M-%S') + '__' + '__'.join(parts)
+
+
+def docker_path():
+    candidates = [shutil.which('docker'), '/usr/local/bin/docker', '/opt/homebrew/bin/docker',
+                  '/Applications/Docker.app/Contents/Resources/bin/docker']
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file():
+            return str(candidate)
+    raise SetupError('Docker was not found. Install Docker Desktop, then reopen this launcher.')
+
+
+def command(args, root, timeout=12):
+    try:
+        return subprocess.run(args, cwd=root, capture_output=True, text=True, timeout=timeout,
+                              **({'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}))
+    except FileNotFoundError:
+        raise SetupError(f'{Path(args[0]).name} was not found.') from None
+    except subprocess.TimeoutExpired:
+        raise SetupError('The setup check timed out. Check Docker Desktop and try again.') from None
+
+
+def check_docker(root):
+    docker = docker_path()
+    result = command([docker, 'info', '--format', '{{.ServerVersion}}'], root)
+    if result.returncode:
+        raise SetupError('Docker is not ready. Open Docker Desktop, wait for its engine, then check again.')
+    return docker
+
+
+def check_port(port, baud):
+    if not port:
+        raise SetupError('Connect the ground receiver, refresh ports, and select its USB serial port.')
+    if not isinstance(baud, int) or baud <= 0:
+        raise SetupError('Select a positive serial baud rate.')
+    try:
+        import serial
+        from serial.tools.list_ports import comports
+    except ImportError:
+        raise SetupError('Serial support is missing. Install the GUI dependencies: pip install -e ".[gui]"') from None
+    if port not in {p.device for p in comports()}:
+        raise SetupError(f'{port} is not connected. Refresh ports and select the ground receiver.')
+    if os.name != 'nt':
+        lsof = shutil.which('lsof') or ('/usr/sbin/lsof' if Path('/usr/sbin/lsof').exists() else None)
+        if lsof:
+            # macOS exposes callout and dial-in aliases for the same device.
+            aliases = [port]
+            if port.startswith('/dev/cu.'):
+                aliases.append(port.replace('/dev/cu.', '/dev/tty.', 1))
+            result = command([lsof, '-t', *aliases], Path.cwd(), timeout=5)
+            if result.stdout.strip():
+                raise SetupError(f'{port} is in use. Close Arduino Serial Monitor or stop the other receiver, then retry.')
+            if result.returncode not in (0, 1):
+                raise SetupError('Unable to check serial-port ownership. Close other serial applications and retry.')
+            if not os.access(port, os.R_OK | os.W_OK):
+                raise SetupError(f'No permission to use {port}. Check serial-device permissions.')
+            return  # Check ownership without opening/resetting the ESP32.
+    # Windows opens serial ports exclusively; use a brief probe where lsof is unavailable.
+    connection = serial.Serial(port=None, baudrate=baud, timeout=0.1)
+    connection.dtr = False
+    connection.rts = False
+    if os.name != 'nt':
+        connection.exclusive = True
+    connection.port = port
+    try:
+        connection.open()
+    except (serial.SerialException, OSError):
+        raise SetupError(f'Cannot open {port}. It may be in use or unavailable. Close other serial applications and retry.') from None
+    finally:
+        connection.close()
+
+
+class SessionController:
+    """Run checks/capture in a worker; communicate with Tk only through a queue."""
+    def __init__(self, root):
+        self.root = Path(root)
+        self.events = queue.Queue()
+        self.active = False
+        self.process = None
+        self.worker = None
+        self.cancel = threading.Event()
+        self.stop_file = None
+        self.lock = threading.Lock()
+
+    def emit(self, kind, value):
+        self.events.put((kind, value))
+
+    def _begin(self, work):
+        with self.lock:
+            if self.active:
+                raise SetupError('A check or recording is already running in this window.')
+            self.active = True
+            self.cancel.clear()
+        self.worker = threading.Thread(target=self._work, args=(work,))
+        self.worker.start()
+
+    def _work(self, work):
+        try:
+            work()
+        except SetupError as error:
+            self.emit('error', str(error))
+        except Exception as error:
+            self.emit('error', f'Launcher error ({type(error).__name__}). Local recordings remain in data/recordings/.')
+        finally:
+            with self.lock:
+                self.active = False
+                self.process = None
+                self.stop_file = None
+            self.emit('state', 'idle')
+
+    def _preflight(self, port, baud):
+        self.emit('state', 'checking')
+        self.emit('status', 'Checking Docker and the receiver port…')
+        docker = check_docker(self.root)
+        self.emit('docker', 'Ready')
+        check_port(port, baud)
+        self.emit('port', 'Available')
+        if not (self.root / '.env').is_file():
+            raise SetupError('Local credentials are missing. Run python scripts/setup-env.py once, then retry.')
+        config = command([docker, 'compose', 'config', '--quiet'], self.root)
+        if config.returncode:
+            raise SetupError('Telemetry configuration is incomplete. Check .env and the setup guide.')
+        return docker
+
+    def check(self, port, baud):
+        def work():
+            self._preflight(port, baud)
+            if not self.cancel.is_set():
+                self.emit('status', 'Ready to start. Docker is running and the port is available.')
+        self._begin(work)
+
+    def start(self, port, baud, location, driver):
+        session_name(location, driver)  # Validate before starting any services.
+        def work():
+            docker = self._preflight(port, baud)
+            if self.cancel.is_set():
+                return
+            self.emit('state', 'preparing')
+            self.emit('status', 'Starting InfluxDB and Grafana…')
+            result = command([docker, 'compose', 'up', '-d', 'influxdb', 'grafana'], self.root, timeout=90)
+            if result.returncode:
+                raise SetupError('Telemetry services could not start. Check Docker Desktop and the setup guide.')
+            # Give InfluxDB time to become available without blocking the window.
+            from .usb_receiver import load_env
+            load_env(self.root / '.env')
+            health = os.getenv('INFLUX_URL', 'http://127.0.0.1:8086').rstrip('/') + '/health'
+            deadline = time.monotonic() + 45
+            while not self.cancel.is_set():
+                try:
+                    with urlopen(health, timeout=2) as response:
+                        if response.status == 200:
+                            break
+                except (URLError, OSError):
+                    pass
+                if time.monotonic() >= deadline:
+                    raise SetupError('InfluxDB did not become ready. No receiver session was started.')
+                self.cancel.wait(0.5)
+            if self.cancel.is_set():
+                return
+            # Recheck just before opening: another application may have claimed the port.
+            check_port(port, baud)
+            name = session_name(location, driver)
+            with tempfile.TemporaryDirectory(prefix='osprey-session-') as temporary:
+                marker = Path(temporary) / 'stop'
+                argv = [sys.executable, '-u', str(self.root / 'scripts/receive-usb.py'),
+                        '--port', port, '--baud', str(baud), '--session', name, '--stop-file', str(marker)]
+                with self.lock:
+                    if self.cancel.is_set():
+                        return
+                    process = subprocess.Popen(argv, cwd=self.root, stdout=subprocess.PIPE,
+                                               stderr=subprocess.STDOUT, text=True, bufsize=1,
+                                               **({'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}))
+                    self.process = process
+                    self.stop_file = marker
+                self.emit('session', name)
+                self.emit('state', 'recording')
+                self.emit('status', 'Receiver started; waiting for readings…')
+                assert process.stdout is not None
+                try:
+                    for line in process.stdout:
+                        self.emit('log', line.rstrip())
+                    code = process.wait()
+                finally:
+                    process.stdout.close()
+                if code:
+                    raise SetupError('Receiver exited with an error. Check the log; the local recording is retained.')
+                self.emit('status', 'Session finished. Check the final counters and Google Drive sync status.')
+        self._begin(work)
+
+    def stop(self):
+        with self.lock:
+            if not self.active:
+                return
+            self.cancel.set()
+            marker = self.stop_file
+            process = self.process
+            if marker is not None and process is not None and process.poll() is None:
+                marker.touch()  # Cooperative stop works without a Windows console signal.
+        self.emit('state', 'stopping')
+        self.emit('status', 'Stopping capture and finishing the recording/Drive copy…')

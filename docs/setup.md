@@ -21,7 +21,7 @@ On macOS/Linux, use a Python 3.10+ interpreter:
 python3 --version
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e '.[live]'
+python -m pip install -e '.[gui]'
 ```
 
 If `python3` is older than 3.10, use the installed newer interpreter instead.
@@ -31,10 +31,22 @@ On Windows PowerShell:
 py -3 --version
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e '.[live]'
+python -m pip install -e '.[gui]'
 ```
 
 The remaining Python commands assume this environment is activated.
+
+### Desktop launcher setup
+
+The launcher uses Python's Tkinter GUI toolkit. Verify it with
+`python -m tkinter`; a small test window should open. Standard python.org
+Windows/macOS installers include Tk support. Homebrew Python needs its matching
+Tk package; for Python 3.12, run `brew install python-tk@3.12`. On Linux, install
+your distribution's Tkinter package for the selected Python version.
+
+Launch with `python scripts/telemetry-gui.py`. On macOS, double-clicking
+`Telemetry.command` uses the checkout's `.venv` automatically. Command-line-only
+installations can use `.[live]` instead of `.[gui]` and do not need Tk.
 
 ## Configure local credentials and storage
 

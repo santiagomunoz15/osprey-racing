@@ -4,7 +4,34 @@ Complete [First-time setup](setup.md) once. Run commands from the repository roo
 with its Python environment activated. On this laptop the project is at
 `/Users/santiagom/Desktop/Formula SAE/osprey-racing`.
 
-## 1. Prepare the laptop and car
+## Desktop launcher
+
+On macOS, double-click **Telemetry.command** in the project folder. On other
+systems, activate the project environment and run `python scripts/telemetry-gui.py`.
+
+1. Connect the ground receiver and close Arduino Serial Monitor or other receivers.
+2. Enter **Location** and **Driver** (defaults: `shop`, `no-driver`). The launcher
+   adds the actual start date/time in Eastern time automatically.
+3. Select the USB serial port and baud rate (currently **115200**). Use
+   **Refresh ports** after connecting hardware.
+4. Click **Check setup** to verify Docker and port availability. If Docker is
+   stopped, click **Open Docker**, wait for its engine, and check again.
+5. Click **Start session**. It repeats the checks, starts InfluxDB and Grafana,
+   waits for InfluxDB, then starts capture. Use **Live dashboard** and select
+   **USB receiver**. Confirm Received and Written increase; an open port alone
+   does not establish that CAN data is arriving.
+6. Click **Stop & save** and wait for completion and the Drive-copy log. Closing
+   the window during capture requests the same stop and waits for cleanup.
+   InfluxDB and Grafana remain running. Use **Recorded runs** to review the run.
+
+The launcher reports a busy port and leaves its owning application running.
+The local JSONL recording is written continuously. If shutdown reports buffered
+points, use the replay command below to recover them. Check Google Drive's sync
+status to confirm cloud upload after the completed recording is copied.
+
+## Command-line alternative
+
+### 1. Prepare the laptop and car
 
 Open Docker Desktop and wait for the engine. Connect the ESP32 running the
 all-channel streaming sketch, then power the car/dash when ready. Close Arduino
@@ -31,7 +58,7 @@ python scripts/receive-usb.py --list-ports
 Use the listed USB Serial port, not Bluetooth. `/dev/cu.usbserial-1410` was used
 on this Mac; it can change. Windows uses a name such as `COM5`.
 
-## 2. Start a named session
+### 2. Start a named session
 
 Use `YYYY-MM-DD__HH-MM-SS__location__driver`, with Eastern start time, no file
 extension and a new name for each run. Keep location and driver names to letters,
@@ -60,7 +87,7 @@ increase and check the graphs. The log prints the session name and local JSONL
 path. Messages are saved locally before being queued for InfluxDB; a connected
 port alone does not establish that CAN data is arriving.
 
-## 3. Stop and share
+### 3. Stop and share
 
 Press **Ctrl+C in the receiver Terminal** and wait for the final log and any
 Drive copy to finish. Data is saved continuously; stopping ends capture.

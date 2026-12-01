@@ -176,6 +176,7 @@ def main():
     parser.add_argument("--samples", type=int, default=100)
     parser.add_argument("--rate", type=float, default=50, help="Simulation messages per second")
     parser.add_argument("--dry-run", action="store_true", help="Print measurements without database writes")
+    parser.add_argument("--stop-file", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--sync-dir", type=Path, help="Copy closed recording to an existing Drive folder; otherwise use RECORDING_SYNC_DIR")
     parser.add_argument("--record", type=Path, help="New JSONL recording path (never overwritten)")
     parser.add_argument("--local-only", action="store_true", help="Record without InfluxDB")
@@ -248,8 +249,12 @@ def main():
     last_flush = time.monotonic()
     started = last_flush
     LOG.info("Session: %s; source: %s", args.session, args.source)
+    def check_stop_request():
+        if args.stop_file and args.stop_file.exists():
+            raise KeyboardInterrupt
     try:
         while not failures and (reader.is_alive() or not inbox.empty() or pending):
+            check_stop_request()
             try:
                 pending.append(inbox.get(timeout=0.1))
             except queue.Empty:
@@ -265,6 +270,7 @@ def main():
                         stop.wait(2)
                         # Leave queued points in the bounded inbox while retrying this batch.
                         while not stop.is_set():
+                            check_stop_request()
                             try:
                                 writer.write(pending)
                                 break

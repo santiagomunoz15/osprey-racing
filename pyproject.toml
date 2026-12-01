@@ -11,6 +11,7 @@ dependencies = []
 
 [project.optional-dependencies]
 live = ["pyserial>=3.5,<4"]
+gui = ["pyserial>=3.5,<4", "tzdata>=2025.1"]
 
 [project.scripts]
 osprey-receive = "osprey_telemetry.live.usb_receiver:main"
