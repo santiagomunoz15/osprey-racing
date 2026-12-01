@@ -81,6 +81,13 @@ Close the Python receiver before flashing. Close Arduino Serial Monitor before
 starting Python. Only one program can own the USB port. A teammate who only
 replays downloaded recordings does not need an ESP32.
 
+For the pending RFD900x2 wireless link, see [Wireless preparation](technical-reference.md#rfd900x2-wireless-preparation).
+Radio output is configured for GPIO18 RX / GPIO19 TX at
+115200 baud. GPIO16/17 in the initial trial sketch are not the selected radio pins.
+Physically confirm the car-side UART connections before uploading; the supplied
+ground-side sketch does not establish them. Validate all-channel operation on
+the hardware before a car session.
+
 ## Optional automatic Google Drive sharing
 
 Install Google Drive for desktop and sign in with an account that can access the

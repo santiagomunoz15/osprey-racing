@@ -1,6 +1,11 @@
 // ESP32 / Arduino, same legacy TWAI API as the working two-channel sketch.
 #include <Arduino.h>
 #include "driver/twai.h"
+#include "radio_config.h"
+
+#if CAN3_RADIO_ENABLED
+HardwareSerial Radio(2);
+#endif
 
 #define CAN_TX_PIN GPIO_NUM_4
 #define CAN_RX_PIN GPIO_NUM_5
@@ -73,6 +78,12 @@ void receiveTask(void *) {
 void setup() {
   Serial.begin(115200);
   delay(1000);
+#if CAN3_RADIO_ENABLED
+  Radio.begin(CAN3_RADIO_BAUD, SERIAL_8N1, CAN3_RADIO_RX_PIN, CAN3_RADIO_TX_PIN);
+  if (!Radio) { Serial.println("Radio UART initialization failed"); return; }
+  Serial.printf("Radio UART ready: RX=%d TX=%d baud=%lu (RF link not yet verified)\n",
+                CAN3_RADIO_RX_PIN, CAN3_RADIO_TX_PIN, (unsigned long)CAN3_RADIO_BAUD);
+#endif
   // Retain NORMAL mode from the working setup so the ESP32 acknowledges frames.
   twai_general_config_t general = TWAI_GENERAL_CONFIG_DEFAULT(CAN_TX_PIN, CAN_RX_PIN, TWAI_MODE_NORMAL);
   general.rx_queue_len = 128;
@@ -86,13 +97,14 @@ void setup() {
     Serial.println("Cannot create CAN receive task"); twai_stop(); return;
   }
   ready = true;
-  Serial.println("CAN3 stream ready: latest samples, up to 10 Hz per channel.");
+  Serial.printf("CAN3 stream ready: latest samples every %lu ms\n",
+                (unsigned long)CAN3_STREAM_INTERVAL_MS);
 }
 
 void loop() {
   if (!ready) { delay(1000); return; }
   static uint32_t sentCount[N] = {};
-  delay(100);
+  delay(CAN3_STREAM_INTERVAL_MS);
   Reading snapshot[N];
   portENTER_CRITICAL(&mux);
   for (size_t i = 0; i < N; ++i) snapshot[i] = readings[i];
@@ -102,7 +114,14 @@ void loop() {
     const Reading &r = snapshot[i];
     if (!r.count || r.count == sentCount[i] || now - r.lastMs > 2000) continue;
     sentCount[i] = r.count;
-    Serial.printf("{\"can_id\":%lu,\"data\":\"%02X%02X\"}\n",
-                  (unsigned long)channels[i].id, unsigned(r.bytes[0]), unsigned(r.bytes[1]));
+    char line[64];
+    int length = snprintf(line, sizeof(line), "{\"can_id\":%lu,\"data\":\"%02X%02X\"}\n",
+                          (unsigned long)channels[i].id, unsigned(r.bytes[0]), unsigned(r.bytes[1]));
+    if (length <= 0 || size_t(length) >= sizeof(line)) continue;
+    Serial.write(reinterpret_cast<const uint8_t *>(line), size_t(length));
+#if CAN3_RADIO_ENABLED
+    // Only machine-readable frames go over the radio; diagnostics stay on USB.
+    Radio.write(reinterpret_cast<const uint8_t *>(line), size_t(length));
+#endif
   }
 }

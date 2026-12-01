@@ -72,7 +72,13 @@ def tag(value):
 
 
 def make_point(line, timestamp_ns, device, source, session):
-    if line.lstrip().startswith("{") or re.match(r"^\s*(?:[0-9A-Fa-f]{3}/\d+\s|ID:\s*0x)", line):
+    # Ground ESP32 wraps each complete radio line with this display prefix.
+    # Preserve the original text in the caller's JSONL recording.
+    normalized = line.strip()
+    prefix = "Received Data:"
+    if normalized.startswith(prefix) and normalized[len(prefix):].lstrip().startswith("{"):
+        line = normalized[len(prefix):].lstrip()
+    if line.lstrip().startswith("{") or re.match(r"^\s*(?:[0-9A-Fa-f]{3}/\d+\s|ID:\s*0x|Received Data:\s*THROTTLE\s*\|)", line):
         from .can3 import make_can3_point
         return make_can3_point(line, timestamp_ns, device, source, session)
     pressure, throttle = parse_message(line)

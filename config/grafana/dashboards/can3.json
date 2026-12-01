@@ -2,7 +2,7 @@
   "uid": "osprey-can3",
   "title": "Osprey Racing - CAN3",
   "schemaVersion": 39,
-  "version": 17,
+  "version": 18,
   "editable": true,
   "tags": [
     "osprey-racing",
@@ -237,7 +237,6 @@
           "custom": {
             "spanNulls": false,
             "drawStyle": "line",
-            "lineWidth": 3,
             "gradientMode": "scheme",
             "lineInterpolation": "linear"
           },
@@ -364,10 +363,6 @@
                 "value": {
                   "mode": "line"
                 }
-              },
-              {
-                "id": "custom.lineWidth",
-                "value": 3
               }
             ]
           }

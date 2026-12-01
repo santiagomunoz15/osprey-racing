@@ -50,3 +50,22 @@ class CAN3Tests(unittest.TestCase):
         self.assertIn('signed_be=-37i', point)
         with self.assertRaises(ValueError):
             make_point('ID: 0x016 | Raw: 65536 | Sensor Reading: 0 Unit', 123, 'esp32', 'usb', 'test')
+
+    def test_ground_receiver_throttle_format(self):
+        line = 'Received Data: THROTTLE | Raw: 10 | Pos: 10.0 %\r'
+        actual = make_point(line, 123, 'radio', 'usb', 'run')
+        expected = make_point('{"can_id":34,"data":"000A"}', 123, 'radio', 'usb', 'run')
+        self.assertEqual(actual, expected)
+        for bad in (line.replace('10 |', '65536 |'), line.replace('THROTTLE', 'UNKNOWN')):
+            with self.assertRaises(ValueError):
+                make_point(bad, 123, 'radio', 'usb', 'run')
+
+    def test_ground_bridge_json_prefix_preserves_all_channels(self):
+        for cid in CHANNELS:
+            raw = json.dumps({'can_id': cid, 'data': '80ff'})
+            actual = make_point('Received Data: ' + raw + '\r', 123, 'ground-esp32', 'usb', 'radio-test')
+            expected = make_point(raw, 123, 'ground-esp32', 'usb', 'radio-test')
+            self.assertEqual(actual, expected)
+        for invalid in ('Received Data: {bad json}', 'Received Data: {"can_id":34,"data":"12"}'):
+            with self.assertRaises(ValueError):
+                make_point(invalid, 123, 'ground-esp32', 'usb', 'radio-test')

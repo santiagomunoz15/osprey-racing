@@ -2,7 +2,7 @@
   "uid": "osprey-recorded",
   "title": "Osprey Racing \u2014 Recorded Runs",
   "schemaVersion": 39,
-  "version": 14,
+  "version": 15,
   "editable": true,
   "tags": [
     "osprey-racing",
@@ -258,7 +258,6 @@
           "custom": {
             "spanNulls": false,
             "drawStyle": "line",
-            "lineWidth": 3,
             "gradientMode": "scheme",
             "lineInterpolation": "linear"
           },
@@ -385,10 +384,6 @@
                 "value": {
                   "mode": "line"
                 }
-              },
-              {
-                "id": "custom.lineWidth",
-                "value": 3
               }
             ]
           }

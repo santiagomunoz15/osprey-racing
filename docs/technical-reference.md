@@ -44,6 +44,94 @@ The receiver also accepts earlier diagnostic-table rows and single-channel
 formats; the all-channel JSON sketch is the normal setup. The diagnostic sketch
 under `firmware/can3_diagnostic/` remains available for troubleshooting.
 
+## RFD900x2 wireless preparation
+
+Optional UART radio output is implemented in the same `can3_stream` sketch;
+configuration is in [radio_config.h](../firmware/can3_stream/radio_config.h).
+**WIP: radio output is configured for RX GPIO18 / TX GPIO19 at 115200 baud.
+Car-side physical wiring and all-channel radio operation still need verification.**
+USB output remains available for debugging. All-channel radio operation still
+needs hardware verification; no modem settings have been changed by these edits.
+
+```text
+C125 CAN3 -> transceiver -> ESP32-WROVER -> UART -> car RFD900x2
+                                                    ~~~ radio ~~~
+                            laptop <- USB/FTDI <- ground RFD900x2
+```
+
+The team confirmed WROVER. GPIO16/17 can be reserved for PSRAM; this firmware
+rejects them for the radio. GPIO19 TX -> radio RX and radio TX -> GPIO18 RX are selected in
+`radio_config.h`. The supplied ground-side sketch uses those pins, but that
+does not establish the car-side connections. Physically verify both car-side
+wires before uploading the enabled radio configuration.
+The radio RX connects to ESP32 TX, radio TX to ESP32 RX, with common ground.
+Confirm the modem's main UART cable pinout and a suitable radio power supply
+before connection; the car's existing ESP32 supply has not been qualified for
+the radio load. CAN remains on GPIO4/5.
+
+Radio mode sends the exact same newline-delimited CAN JSON frames over both USB
+and UART2. Diagnostic text stays on USB. The ground ESP32 receives radio UART on
+its own GPIO18/19 and adds `Received Data: ` before printing each line over USB;
+Python accepts both plain JSON and this prefixed JSON format. Python, recording/replay, InfluxDB and
+Grafana continue to use the existing schema. Read the ground radio's serial port,
+not the car ESP32's former USB port. `source=usb` still means physical serial input
+on the laptop; it does not distinguish direct USB from radio/FTDI transport.
+
+### Observed settings and unresolved checks
+
+The supplied screenshot identifies **RFD SiK 3.57 on RFD900X2**. The parameter
+list and screenshot are observations, not confirmed readbacks from both radios.
+
+| Parameter | Supplied value | Integration meaning |
+| --- | --- | --- |
+| SERIAL_SPEED | 115 | 115200 baud on the modem UART; ESP32 radio output defaults to 115200. |
+| AUXSER_SPEED | 115 | Auxiliary UART; do not confuse it with the main telemetry UART. |
+| AIR_SPEED | 224 | Air-rate setting, separate from the UART baud; usable throughput must be tested. |
+| NETID | 14 | Read back on both radios. |
+| MIN_FREQ / MAX_FREQ | 902000 / 928000 | Read back on both radios. |
+| NUM_CHANNELS | list: 51; screenshot: 5 | Resolve the discrepancy and match both saved settings. |
+| AIR_FRAMELEN | 120 | Keep serial newline framing independent of RF packet boundaries. |
+| MAVLINK | 0 | Existing stream is application JSON, not MAVLink. |
+| RTSCTS | 0 | Current firmware uses UART without hardware flow control. |
+| ENCRYPTION_LEVEL | 0 | Encryption is disabled in the supplied settings. |
+
+The tool's top connection baud shows 57600 while the modem setting shows 115.
+After saving and reading settings back, reconnect each host at its attached
+modem's actual UART baud. A modem's own host baud must match the device attached
+to it; the two modems' UART bauds are not inherently required to be identical.
+Matching both at 115200 simplifies this setup. The screenshot's empty remote
+section does not establish an RF link. Verify matching firmware and required RF
+parameters on both ends with remote readback before involving CAN.
+
+### Bench-test sequence
+
+1. Confirm hardware pins, cable pinout, power and antennas, and configure the
+   radio pair with its RFDesign tools. Save and read back both configurations.
+2. Pass a plain text message between the two serial endpoints. Do not inject
+   fake CAN readings into a real vehicle session to test the radios.
+3. Physically verify the car-side UART wiring against the configured GPIO18 RX /
+   GPIO19 TX (change the header if needed), then upload the streaming sketch.
+   Verify that ground-side serial output contains complete JSON lines, then
+   close the tools/terminal before starting Python.
+4. Start a uniquely named receiver session against the ground radio's port:
+
+```sh
+python scripts/start-can3.py --port COM11 --baud 115200 --session 2026-11-18__14-30-00__shop__no-driver
+```
+
+Replace the example session time and port with actual values. On macOS, list
+ports with `python scripts/receive-usb.py --list-ports`. Verify one moving channel,
+then all channels and sustained throughput before range testing.
+
+The receiver timestamps radio arrivals on the laptop. No sensor acquisition
+clock, packet sequence tracking or automatic RF-loss measurement is implemented
+in this first UART adaptation. A local JSONL can only preserve messages that
+reach Python. Radio disconnections, retries and latency need hardware testing;
+the configured air rate alone does not establish delivery performance.
+
+References: [RFDesign peer-to-peer SiK manual](https://www.rfdesign.com.au/wp-content/uploads/2024/04/RFD900x-Peer-to-peer-V3.X-User-Manual-V1.4.pdf)
+and [Espressif ESP32 PSRAM pin mapping](https://documentation.espressif.com/esp32_datasheet_en.html).
+
 ## Stored readings and recovery
 
 Measurement: `can3_raw`. Tags: `device`, `source`, `session`, `can_id`, `channel`.

@@ -9,6 +9,13 @@ CHANNELS = {c['can_id']: c for c in json.loads(Path(__file__).with_name('can3_ch
 def make_can3_point(line, timestamp_ns, device, source, session):
     from .usb_receiver import tag
     line = line.strip()
+    # Observed ground-receiver text: THROTTLE is the known CAN3 channel 0x022.
+    throttle = re.fullmatch(r"Received Data:\s*THROTTLE\s*\|\s*Raw:\s*(-?\d+)\s*\|\s*Pos:\s*-?\d+(?:\.\d+)?\s*%", line)
+    if throttle:
+        raw = int(throttle[1])
+        if not -32768 <= raw <= 65535:
+            raise ValueError('Raw value outside 16-bit range')
+        line = json.dumps({'can_id': 0x022, 'data': (raw & 0xffff).to_bytes(2, 'big').hex()})
     # Preserve the signed raw integer from the user's single-channel check sketch.
     raw_match = re.fullmatch(
         r"\s*ID:\s*0x([0-9a-fA-F]+)\s*\|\s*Raw:\s*(-?\d+)"
