@@ -2,7 +2,7 @@
   "uid": "osprey-can3",
   "title": "Osprey Racing - CAN3",
   "schemaVersion": 39,
-  "version": 19,
+  "version": 21,
   "editable": true,
   "tags": [
     "osprey-racing",
@@ -61,7 +61,7 @@
     {
       "id": 3,
       "title": "Battery Volts \u00b7 0x001",
-      "description": "1293 counts versus approximately 12.9 V on dash. Original raw data is retained in InfluxDB. Sensor note: ; dash note: 12.9",
+      "description": "1293 counts versus approximately 12.9 V on dash. Original raw data is retained in InfluxDB. Sensor note: ; dash note: 12.9\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -80,7 +80,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"1\" and r.source == \"${source}\" and r._field == \"unsigned_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.01}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"1\" and r.source == \"${source}\" and r._field == \"unsigned_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"1\" and r.source == \"${source}\" and r._field == \"unsigned_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.01}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -90,7 +90,7 @@
             "spanNulls": false
           },
           "decimals": 2,
-          "displayName": "Battery Volts"
+          "displayName": "Battery Volts \u00b7 ${__field.labels.receive_rate}"
         },
         "overrides": []
       },
@@ -108,7 +108,7 @@
     {
       "id": 4,
       "title": "Coolant Pressure \u00b7 0x004 \u00b7 provisional \u00f710",
-      "description": "User-selected provisional raw / 10; adjust after reference comparison. Display unit: psi. Original raw data is retained.",
+      "description": "User-selected provisional raw / 10; adjust after reference comparison. Display unit: psi. Original raw data is retained.\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -127,7 +127,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"4\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"4\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"4\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -137,7 +137,7 @@
             "spanNulls": false
           },
           "decimals": 1,
-          "displayName": "Coolant Pressure"
+          "displayName": "Coolant Pressure \u00b7 ${__field.labels.receive_rate}"
         },
         "overrides": []
       },
@@ -155,7 +155,7 @@
     {
       "id": 5,
       "title": "Coolant Temperature \u00b7 0x005",
-      "description": "230 counts = 23 degrees C. Original raw data is retained in InfluxDB. Sensor note: 230 (23 degrees C); dash note: ",
+      "description": "230 counts = 23 degrees C. Original raw data is retained in InfluxDB. Sensor note: 230 (23 degrees C); dash note: \nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -174,7 +174,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"5\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.1}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"5\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"5\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.1}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -184,7 +184,7 @@
             "spanNulls": false
           },
           "decimals": 1,
-          "displayName": "Coolant Temperature"
+          "displayName": "Coolant Temperature \u00b7 ${__field.labels.receive_rate}"
         },
         "overrides": []
       },
@@ -202,7 +202,7 @@
     {
       "id": 6,
       "title": "Oil Pressure & Temperature \u00b7 provisional scaling",
-      "description": "Oil pressure: signed raw /10 in psi, left axis. Oil temperature: signed raw /10 in \u00b0F, right axis. Both conversions are provisional. Original raw readings remain stored. Oil temperature thresholds in \u00b0F: yellow below 20, green from 20 to below 212, red at 212 and above.",
+      "description": "Oil pressure: signed raw /10 in psi, left axis. Oil temperature: signed raw /10 in \u00b0F, right axis. Both conversions are provisional. Original raw readings remain stored. Oil temperature thresholds in \u00b0F: yellow below 20, green from 20 to below 212, red at 212 and above.\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -221,7 +221,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"6\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"6\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"6\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         },
         {
           "refId": "Temperature",
@@ -229,7 +229,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"7\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"7\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"7\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -271,7 +271,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Oil pressure"
+                "value": "Oil pressure \u00b7 ${__field.labels.receive_rate}"
               },
               {
                 "id": "unit",
@@ -310,7 +310,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Oil temperature"
+                "value": "Oil temperature \u00b7 ${__field.labels.receive_rate}"
               },
               {
                 "id": "unit",
@@ -382,7 +382,7 @@
     {
       "id": 8,
       "title": "RPM \u00b7 0x008 \u00b7 raw; scaling pending",
-      "description": "Nonzero raw/dash pair or MoTeC transmit conversion required; workbook unit: RPM. Original raw data is retained in InfluxDB. Sensor note: 0.0; dash note: 0.0 RPM trace turns red at the 9,000 threshold; threshold line shown. Threshold uses current raw RPM counts (1 count assumed to equal 1 RPM).",
+      "description": "Nonzero raw/dash pair or MoTeC transmit conversion required; workbook unit: RPM. Original raw data is retained in InfluxDB. Sensor note: 0.0; dash note: 0.0 RPM trace turns red at the 9,000 threshold; threshold line shown. Threshold uses current raw RPM counts (1 count assumed to equal 1 RPM).\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -401,7 +401,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"8\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"8\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"8\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -415,7 +415,7 @@
             }
           },
           "decimals": 0,
-          "displayName": "RPM (raw)",
+          "displayName": "RPM (raw) \u00b7 ${__field.labels.receive_rate}",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -461,7 +461,7 @@
     {
       "id": 10,
       "title": "Front Brake \u00b7 0x002 \u00b7 provisional \u00f710",
-      "description": "User-selected provisional raw / 10; adjust after reference comparison. Display unit: psi. Original raw data is retained.",
+      "description": "User-selected provisional raw / 10; adjust after reference comparison. Display unit: psi. Original raw data is retained.\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -480,7 +480,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"2\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"2\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"2\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -490,7 +490,7 @@
             "spanNulls": false
           },
           "decimals": 1,
-          "displayName": "Front Brake"
+          "displayName": "Front Brake \u00b7 ${__field.labels.receive_rate}"
         },
         "overrides": []
       },
@@ -508,7 +508,7 @@
     {
       "id": 11,
       "title": "Rear Brake \u00b7 0x003 \u00b7 provisional \u00f710",
-      "description": "User-selected provisional raw / 10; adjust after reference comparison. Display unit: psi. Original raw data is retained.",
+      "description": "User-selected provisional raw / 10; adjust after reference comparison. Display unit: psi. Original raw data is retained.\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -527,7 +527,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"3\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"3\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"3\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -537,7 +537,7 @@
             "spanNulls": false
           },
           "decimals": 1,
-          "displayName": "Rear Brake"
+          "displayName": "Rear Brake \u00b7 ${__field.labels.receive_rate}"
         },
         "overrides": []
       },
@@ -555,7 +555,7 @@
     {
       "id": 12,
       "title": "Gear \u00b7 0x015",
-      "description": "Integer gear; workbook specifies neutral=0 and gears 0\u20134. Original raw data is retained in InfluxDB. Sensor note: 0.0; dash note: Car in Neutral (Gears 0-4)",
+      "description": "Integer gear; workbook specifies neutral=0 and gears 0\u20134. Original raw data is retained in InfluxDB. Sensor note: 0.0; dash note: Car in Neutral (Gears 0-4)\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -574,7 +574,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"21\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 1.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"21\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"21\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 1.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -584,7 +584,7 @@
             "spanNulls": false
           },
           "decimals": 0,
-          "displayName": "Gear",
+          "displayName": "Gear \u00b7 ${__field.labels.receive_rate}",
           "min": 0,
           "max": 4,
           "mappings": [
@@ -614,7 +614,7 @@
     {
       "id": 13,
       "title": "Steering Wheel Angle \u00b7 0x016",
-      "description": "-37 counts = -3.7 degrees. Original raw data is retained in InfluxDB. Sensor note: -37.0; dash note: -3.7",
+      "description": "-37 counts = -3.7 degrees. Original raw data is retained in InfluxDB. Sensor note: -37.0; dash note: -3.7\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -633,7 +633,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"22\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.1}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"22\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"22\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.1}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -643,7 +643,7 @@
             "spanNulls": false
           },
           "decimals": 1,
-          "displayName": "Steering Wheel Angle"
+          "displayName": "Steering Wheel Angle \u00b7 ${__field.labels.receive_rate}"
         },
         "overrides": []
       },
@@ -661,7 +661,7 @@
     {
       "id": 14,
       "title": "Steered Angle \u00b7 0x017",
-      "description": "-1198 counts = -119.8 degrees. Original raw data is retained in InfluxDB. Sensor note: -1198.0; dash note: -119.8",
+      "description": "-1198 counts = -119.8 degrees. Original raw data is retained in InfluxDB. Sensor note: -1198.0; dash note: -119.8\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -680,7 +680,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"23\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.1}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"23\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"23\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.1}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -690,7 +690,7 @@
             "spanNulls": false
           },
           "decimals": 1,
-          "displayName": "Steered Angle"
+          "displayName": "Steered Angle \u00b7 ${__field.labels.receive_rate}"
         },
         "overrides": []
       },
@@ -708,7 +708,7 @@
     {
       "id": 15,
       "title": "Throttle \u00b7 0x022 \u00b7 provisional \u00f710",
-      "description": "User-selected provisional raw / 10; adjust after reference comparison. Display unit: %. Original raw data is retained.",
+      "description": "User-selected provisional raw / 10; adjust after reference comparison. Display unit: %. Original raw data is retained.\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -727,7 +727,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"34\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"34\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"34\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -737,7 +737,7 @@
             "spanNulls": false
           },
           "decimals": 1,
-          "displayName": "Throttle",
+          "displayName": "Throttle \u00b7 ${__field.labels.receive_rate}",
           "min": 0,
           "max": 100
         },
@@ -769,7 +769,7 @@
     {
       "id": 17,
       "title": "Lambda \u00b7 0x009 \u00b7 provisional \u00f710",
-      "description": "User-selected provisional raw / 10; adjust after reference comparison. Display unit: Ratio. Original raw data is retained.",
+      "description": "User-selected provisional raw / 10; adjust after reference comparison. Display unit: Ratio. Original raw data is retained.\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -788,7 +788,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"9\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"9\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"9\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -798,7 +798,7 @@
             "spanNulls": false
           },
           "decimals": 2,
-          "displayName": "Lambda"
+          "displayName": "Lambda \u00b7 ${__field.labels.receive_rate}"
         },
         "overrides": []
       },
@@ -816,7 +816,7 @@
     {
       "id": 18,
       "title": "Fuel Pressure \u00b7 0x010 \u00b7 provisional \u00f7100",
-      "description": "User-selected provisional raw / 100 after engine-off display was 94.6 psi at /10; needs reference verification. Original raw data is retained.",
+      "description": "User-selected provisional raw / 100 after engine-off display was 94.6 psi at /10; needs reference verification. Original raw data is retained.\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -835,7 +835,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"16\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 100.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"16\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"16\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 100.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -845,7 +845,7 @@
             "spanNulls": false
           },
           "decimals": 2,
-          "displayName": "Fuel Pressure"
+          "displayName": "Fuel Pressure \u00b7 ${__field.labels.receive_rate}"
         },
         "overrides": []
       },
@@ -863,7 +863,7 @@
     {
       "id": 19,
       "title": "Fuel Level \u00b7 0x011 \u00b7 raw; scaling pending",
-      "description": "Nonzero raw/dash pair or MoTeC transmit conversion required; workbook unit: unconfirmed. Original raw data is retained in InfluxDB. Sensor note: 0.0; dash note: ",
+      "description": "Nonzero raw/dash pair or MoTeC transmit conversion required; workbook unit: unconfirmed. Original raw data is retained in InfluxDB. Sensor note: 0.0; dash note: \nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -882,7 +882,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"17\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"17\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"17\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -892,7 +892,7 @@
             "spanNulls": false
           },
           "decimals": 0,
-          "displayName": "Fuel Level (raw)"
+          "displayName": "Fuel Level (raw) \u00b7 ${__field.labels.receive_rate}"
         },
         "overrides": []
       },
@@ -922,7 +922,7 @@
     {
       "id": 21,
       "title": "G Force Lat \u00b7 0x012",
-      "description": "1 count = 0.01 G. Original raw data is retained in InfluxDB. Sensor note: 1.0; dash note: 0.01",
+      "description": "1 count = 0.01 G. Original raw data is retained in InfluxDB. Sensor note: 1.0; dash note: 0.01\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -941,7 +941,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"18\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.01}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"18\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"18\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.01}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -951,7 +951,7 @@
             "spanNulls": false
           },
           "decimals": 2,
-          "displayName": "G Force Lat",
+          "displayName": "G Force Lat \u00b7 ${__field.labels.receive_rate}",
           "min": 0,
           "max": 3
         },
@@ -971,7 +971,7 @@
     {
       "id": 22,
       "title": "G Force Long \u00b7 0x013",
-      "description": "14 counts = 0.14 G. Original raw data is retained in InfluxDB. Sensor note: 14 (1.4 i guess); dash note: 0.14",
+      "description": "14 counts = 0.14 G. Original raw data is retained in InfluxDB. Sensor note: 14 (1.4 i guess); dash note: 0.14\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -990,7 +990,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"19\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.01}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"19\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"19\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.01}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -1000,7 +1000,7 @@
             "spanNulls": false
           },
           "decimals": 2,
-          "displayName": "G Force Long",
+          "displayName": "G Force Long \u00b7 ${__field.labels.receive_rate}",
           "min": 0,
           "max": 3
         },
@@ -1020,7 +1020,7 @@
     {
       "id": 23,
       "title": "G Force Vert \u00b7 0x014",
-      "description": "101 counts = 1.01 G. Original raw data is retained in InfluxDB. Sensor note: 101.0; dash note: 1.01",
+      "description": "101 counts = 1.01 G. Original raw data is retained in InfluxDB. Sensor note: 101.0; dash note: 1.01\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -1039,7 +1039,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"20\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.01}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"20\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"20\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.01}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -1049,7 +1049,7 @@
             "spanNulls": false
           },
           "decimals": 2,
-          "displayName": "G Force Vert",
+          "displayName": "G Force Vert \u00b7 ${__field.labels.receive_rate}",
           "min": 0,
           "max": 3
         },
@@ -1069,7 +1069,7 @@
     {
       "id": 24,
       "title": "Yaw Rate \u00b7 0x023 \u00b7 raw; scaling pending",
-      "description": "Nonzero raw/dash pair or MoTeC transmit conversion required; workbook unit: unconfirmed. Original raw data is retained in InfluxDB. Sensor note: 0.0; dash note: ??",
+      "description": "Nonzero raw/dash pair or MoTeC transmit conversion required; workbook unit: unconfirmed. Original raw data is retained in InfluxDB. Sensor note: 0.0; dash note: ??\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -1088,7 +1088,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"35\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"35\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"35\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -1098,7 +1098,7 @@
             "spanNulls": false
           },
           "decimals": 0,
-          "displayName": "Yaw Rate (raw)"
+          "displayName": "Yaw Rate (raw) \u00b7 ${__field.labels.receive_rate}"
         },
         "overrides": []
       },
@@ -1128,7 +1128,7 @@
     {
       "id": 26,
       "title": "Sus Pos FL (mm) \u00b7 0x018",
-      "description": "Workbook comparisons imply hundredths of mm; readings were not identical snapshots, confirm side by side. Original raw data is retained in InfluxDB. Sensor note: 231.0; dash note: 2.35",
+      "description": "Workbook comparisons imply hundredths of mm; readings were not identical snapshots, confirm side by side. Original raw data is retained in InfluxDB. Sensor note: 231.0; dash note: 2.35\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -1147,7 +1147,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"24\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.01}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"24\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"24\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.01}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -1157,7 +1157,7 @@
             "spanNulls": false
           },
           "decimals": 2,
-          "displayName": "Sus Pos FL",
+          "displayName": "Sus Pos FL \u00b7 ${__field.labels.receive_rate}",
           "color": {
             "mode": "fixed",
             "fixedColor": "#5794F2"
@@ -1179,7 +1179,7 @@
     {
       "id": 27,
       "title": "Sus Pos FR (mm) \u00b7 0x019",
-      "description": "Workbook comparisons imply hundredths of mm; readings were not identical snapshots, confirm side by side. Original raw data is retained in InfluxDB. Sensor note: 212.0; dash note: 2.14",
+      "description": "Workbook comparisons imply hundredths of mm; readings were not identical snapshots, confirm side by side. Original raw data is retained in InfluxDB. Sensor note: 212.0; dash note: 2.14\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -1198,7 +1198,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"25\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.01}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"25\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"25\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.01}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -1208,7 +1208,7 @@
             "spanNulls": false
           },
           "decimals": 2,
-          "displayName": "Sus Pos FR",
+          "displayName": "Sus Pos FR \u00b7 ${__field.labels.receive_rate}",
           "color": {
             "mode": "fixed",
             "fixedColor": "#FF9830"
@@ -1230,7 +1230,7 @@
     {
       "id": 28,
       "title": "Sus Pos RL (mm) \u00b7 0x020",
-      "description": "Workbook comparisons imply hundredths of mm; readings were not identical snapshots, confirm side by side. Original raw data is retained in InfluxDB. Sensor note: -50.0; dash note: -0.52",
+      "description": "Workbook comparisons imply hundredths of mm; readings were not identical snapshots, confirm side by side. Original raw data is retained in InfluxDB. Sensor note: -50.0; dash note: -0.52\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -1249,7 +1249,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"32\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.01}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"32\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"32\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.01}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -1259,7 +1259,7 @@
             "spanNulls": false
           },
           "decimals": 2,
-          "displayName": "Sus Pos RL",
+          "displayName": "Sus Pos RL \u00b7 ${__field.labels.receive_rate}",
           "color": {
             "mode": "fixed",
             "fixedColor": "#73BF69"
@@ -1281,7 +1281,7 @@
     {
       "id": 29,
       "title": "Sus Pos RR (mm) \u00b7 0x021",
-      "description": "Workbook comparisons imply hundredths of mm; readings were not identical snapshots, confirm side by side. Original raw data is retained in InfluxDB. Sensor note: 5.0; dash note: 0.05",
+      "description": "Workbook comparisons imply hundredths of mm; readings were not identical snapshots, confirm side by side. Original raw data is retained in InfluxDB. Sensor note: 5.0; dash note: 0.05\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -1300,7 +1300,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"33\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.01}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"33\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"33\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) * 0.01}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -1310,7 +1310,7 @@
             "spanNulls": false
           },
           "decimals": 2,
-          "displayName": "Sus Pos RR",
+          "displayName": "Sus Pos RR \u00b7 ${__field.labels.receive_rate}",
           "color": {
             "mode": "fixed",
             "fixedColor": "#B877D9"
@@ -1344,7 +1344,7 @@
     {
       "id": 31,
       "title": "Wheel Speed FL \u00b7 0x024 \u00b7 provisional \u00f710",
-      "description": "User-selected provisional raw / 10; adjust after reference comparison. Display unit: m/s. Original raw data is retained.",
+      "description": "User-selected provisional raw / 10; adjust after reference comparison. Display unit: m/s. Original raw data is retained.\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -1363,7 +1363,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"36\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"36\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"36\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -1373,7 +1373,7 @@
             "spanNulls": false
           },
           "decimals": 1,
-          "displayName": "Wheel Speed FL",
+          "displayName": "Wheel Speed FL \u00b7 ${__field.labels.receive_rate}",
           "color": {
             "mode": "fixed",
             "fixedColor": "#5794F2"
@@ -1395,7 +1395,7 @@
     {
       "id": 32,
       "title": "Wheel Speed FR \u00b7 0x025 \u00b7 provisional \u00f710",
-      "description": "User-selected provisional raw / 10; adjust after reference comparison. Display unit: m/s. Original raw data is retained.",
+      "description": "User-selected provisional raw / 10; adjust after reference comparison. Display unit: m/s. Original raw data is retained.\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -1414,7 +1414,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"37\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"37\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"37\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -1424,7 +1424,7 @@
             "spanNulls": false
           },
           "decimals": 1,
-          "displayName": "Wheel Speed FR",
+          "displayName": "Wheel Speed FR \u00b7 ${__field.labels.receive_rate}",
           "color": {
             "mode": "fixed",
             "fixedColor": "#FF9830"
@@ -1446,7 +1446,7 @@
     {
       "id": 33,
       "title": "Wheel Speed RL \u00b7 0x026 \u00b7 provisional \u00f710",
-      "description": "User-selected provisional raw / 10; adjust after reference comparison. Display unit: m/s. Original raw data is retained.",
+      "description": "User-selected provisional raw / 10; adjust after reference comparison. Display unit: m/s. Original raw data is retained.\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -1465,7 +1465,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"38\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"38\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"38\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -1475,7 +1475,7 @@
             "spanNulls": false
           },
           "decimals": 1,
-          "displayName": "Wheel Speed RL",
+          "displayName": "Wheel Speed RL \u00b7 ${__field.labels.receive_rate}",
           "color": {
             "mode": "fixed",
             "fixedColor": "#73BF69"
@@ -1497,7 +1497,7 @@
     {
       "id": 34,
       "title": "Wheel Speed RR \u00b7 0x027 \u00b7 provisional \u00f710",
-      "description": "User-selected provisional raw / 10; adjust after reference comparison. Display unit: m/s. Original raw data is retained.",
+      "description": "User-selected provisional raw / 10; adjust after reference comparison. Display unit: m/s. Original raw data is retained.\nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -1516,7 +1516,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"39\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"39\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nplot = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"39\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> map(fn: (r) => ({r with _value: float(v: r._value) / 10.0}))\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value), receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "fieldConfig": {
@@ -1526,7 +1526,7 @@
             "spanNulls": false
           },
           "decimals": 1,
-          "displayName": "Wheel Speed RR",
+          "displayName": "Wheel Speed RR \u00b7 ${__field.labels.receive_rate}",
           "color": {
             "mode": "fixed",
             "fixedColor": "#B877D9"

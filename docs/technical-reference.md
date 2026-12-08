@@ -220,6 +220,16 @@ requires the suspension geometry/motion ratio.
   selector or automatic refresh. Click a session to set its actual time range.
   Last-value cards use the selected historical window, not the last five seconds.
   An active session can appear in the catalog; refresh to update its end time.
+- **Receive-rate legends:** every sensor graph shows `Channel · X Hz` below the
+  plot; shared graphs show a separate rate for each channel. Rates count stored
+  raw messages over five seconds, using one raw field per frame, so an unchanged
+  sensor value still counts. CAN3 evaluates at the current time; Recorded Runs
+  evaluates at the end of the selected historical range. No frame in the window
+  shows `0 Hz · No data`; frames in the window but none in the last two seconds
+  show `0 Hz · Stale`. Empty graphs retain a legend without adding a fake zero
+  sensor value. These rates reflect uploaded laptop telemetry, rather than the
+  sensor's internal sample rate, and may lag the GUI during database outages.
+  The calculation works with existing recordings and requires no firmware change.
 - **Colors:** FL blue, FR orange, RL green, RR purple for suspension and wheel speed.
 - **Suspension:** fixed mm suffix with two decimals, avoiding automatic unit-prefix changes.
 - **Oil:** pressure and temperature share one graph, psi on the left and °F on the right.

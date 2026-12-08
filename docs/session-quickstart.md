@@ -172,6 +172,10 @@ session, source and timestamps. It does not require the ESP32 and does not make
 old readings current on live CAN3. Refresh Recorded Runs and click that session.
 Replaying the same recording into the same bucket is safe.
 
+Each sensor graph also shows its receive rate in the bottom legend, averaged over
+five seconds. Shared graphs list each channel separately. On Recorded Runs the
+rate is measured at the selected time range's end, rather than at the current time.
+
 ## Storage and backups
 
 - **InfluxDB:** main readings stored in persistent Docker volumes on this laptop.
