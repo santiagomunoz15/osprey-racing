@@ -1,12 +1,12 @@
 #pragma once
 
-// WIP car-side selection: RX18 <- radio TX; TX19 -> radio RX.
-// Verify the car wiring physically; ground-side pins alone do not establish it.
+// Confirmed UART wiring: RX18 <- radio TX; TX19 -> radio RX.
+// The ground ESP32 bridge uses the same UART pin pair.
 #ifndef CAN3_RADIO_ENABLED
 #define CAN3_RADIO_ENABLED 1
 #endif
 
-// Configured radio pins; car-side physical verification is pending. CAN stays on GPIO4/5.
+// CAN stays on GPIO4/5, independently of the radio UART.
 // GPIO16/17 are not suitable for this WROVER's PSRAM configuration.
 #ifndef CAN3_RADIO_RX_PIN
 #define CAN3_RADIO_RX_PIN 18

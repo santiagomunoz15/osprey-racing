@@ -1,16 +1,16 @@
 # Daily operation
 
 Complete [First-time setup](setup.md) once. Run commands from the repository root
-with its Python environment activated. On this laptop the project is at
-`/Users/santiagom/Desktop/Formula SAE/osprey-racing`.
+with its Python environment activated.
 
 ## Desktop launcher
 
 On macOS, double-click **Telemetry.command** in the project folder in Finder. On other
 systems, activate the project environment and run `python scripts/telemetry-gui.py`.
 
-1. Open the **Telemetry Setup** tab, connect the ground receiver, and close Arduino Serial
-   Monitor or other receivers.
+1. Open the **Telemetry Setup** tab, connect the ground ESP32 to the laptop by
+   USB, and close Arduino Serial Monitor or other receivers. The car-side chain
+   is C125 CAN3 → CAN transceiver → car ESP32 → RFD900x radio pair → ground ESP32.
 2. Enter **Location** and **Driver** (defaults: `shop`, `no-driver`). The launcher
    adds the actual start date/time in Eastern time automatically.
 3. Select the USB serial port. The launcher uses **115200 baud** automatically. Use
@@ -32,7 +32,8 @@ is idle, wait for readiness, then open the selected dashboard in the browser.
 During capture, these buttons open the dashboards while recording continues.
 **Recorded runs** opens the most recently started stored run with its actual
 start and end dates, even when the test took place several days earlier. With
-no saved runs, it opens the catalog.
+no saved runs, it opens the catalog. The latest run can be a simulation; check
+**Origin** in the catalog before analyzing it as vehicle data.
 
 ### Verify channels in the launcher
 
@@ -63,9 +64,10 @@ status to confirm cloud upload after the completed recording is copied.
 
 ### 1. Prepare the laptop and car
 
-Open Docker Desktop and wait for the engine. Connect the ESP32 running the
-all-channel streaming sketch, then power the car/dash when ready. Close Arduino
-Serial Monitor and any other receiver process.
+Open Docker Desktop and wait for the engine. Connect the ground ESP32 by USB,
+then power the car/dash and radio chain when ready. For a direct USB bench test,
+connect the car ESP32 running the all-channel streaming sketch instead. Close
+Arduino Serial Monitor and any other receiver process.
 
 Activate the environment in each new Terminal:
 
@@ -85,8 +87,9 @@ Find the USB port:
 python scripts/receive-usb.py --list-ports
 ```
 
-Use the listed USB Serial port, not Bluetooth. `/dev/cu.usbserial-1410` was used
-on this Mac; it can change. Windows uses a name such as `COM5`.
+Use the listed ground ESP32 USB serial port, not Bluetooth. The port can change
+after reconnecting hardware. macOS uses a name such as `/dev/cu.usbserial-1410`;
+Windows uses a name such as `COM5`. Substitute the listed port in the commands.
 
 ### 2. Start a named session
 
@@ -109,8 +112,9 @@ python scripts/start-can3.py --port COM5 --session "2026-11-17__14-30-00__shop__
 
 `start-can3.py` starts InfluxDB and Grafana, then runs the receiver.
 Open http://localhost:3000/d/osprey-can3 and choose **USB receiver**. The only live
-selector is Input (USB/Simulation); graphs refresh every second. Running Grafana
-alone does not record telemetry.
+selector is Input (USB/Simulation); radio reception also uses **USB receiver**
+because the ground ESP32 connects to the laptop by USB. Graphs refresh every
+second. Running Grafana alone does not record telemetry.
 
 Keep the receiver Terminal open. Confirm **Received** and **written** counters
 increase and check the graphs. The log prints the session name and local JSONL
@@ -164,7 +168,12 @@ Opening the dashboard directly uses its saved session and absolute time range.
 The GUI's **Recorded runs** button resolves the latest stored run each time.
 
 Current dashboard factors and thresholds also apply to historical raw readings.
-Some factors remain provisional; rear suspension calibration is still pending.
+Coolant temperature uses °C and turns red at 100°C; oil uses °F and turns red at
+212°F. RPM turns red at 9,000 under the current assumption that one raw count
+equals one RPM. These are visual thresholds. See the
+[channel factors and threshold reference](technical-reference.md#dashboard-behavior)
+for the full settings. Some factors remain provisional; both rear suspension
+channels still need calibration.
 
 To create a two-minute demonstration lap with all 27 channels at 10 Hz, start
 the services and run:
@@ -180,6 +189,7 @@ the latter part of the lap. Acceleration, braking, corners and suspension bumps
 provide other graph patterns to inspect. These are generated examples, not
 calibration data or recommended operating limits. Threshold colors do not send
 notifications unless Grafana alert rules are configured separately.
+The current demo's coolant peaks at 94°C, so it stays below the new 100°C threshold.
 
 The script retains a replay-compatible JSONL in `data/recordings/` and does not
 copy simulations to Drive. Omit `--upload` to generate only the local file.
@@ -196,7 +206,8 @@ python scripts/replay-usb.py "data/recordings/DOWNLOADED_FILENAME.jsonl"
 
 Replay validates the entire recording and writes samples with their original
 session, source and timestamps. It does not require the ESP32 and does not make
-old readings current on live CAN3. Refresh Recorded Runs and click that session.
+old readings current on live CAN3. Refresh Recorded Runs and click **Open run**
+beside that session.
 Replaying the same recording into the same bucket is safe.
 
 Each sensor graph also shows its receive rate in the bottom legend, averaged over
@@ -221,6 +232,7 @@ synced, or copy backups to another drive. No CSV export is part of this workflow
 | Port busy | Close Serial Monitor and stop other receivers. |
 | Docker unavailable | Start Docker Desktop and wait for its engine. |
 | Received stays zero | Car/dash power, CAN wiring, streaming firmware and USB port. |
+| Ground ESP32 only prints its startup/waiting message | Check car-side CAN transceiver connection and power, radio link, UART wiring and matching 115200 baud; startup text alone is not telemetry. |
 | Received rises, written stalls | InfluxDB connection; keep the JSONL and replay after recovery. |
 | No saved-run plot | Click Open run in Saved runs to load the test and its dates together. |
 | Drive copy fails | Existing folder, desktop app and write permissions; retry the completed file. |

@@ -2,6 +2,12 @@
 
 Use this once per computer. For each test session, follow [Daily operation](session-quickstart.md).
 
+The current capture path is **C125 CAN3 → CAN transceiver → car ESP32-WROVER →
+RFD900x radio pair → ground ESP32 → USB → Python receiver**. The receiver writes
+to local InfluxDB and a JSONL recording; Grafana displays live and recorded
+readings. Reviewing or generating a recorded run does not require the car or
+radio hardware.
+
 ## Install and clone
 
 Install Git, Docker Desktop and Python **3.10 or newer**. Arduino IDE and its
@@ -46,10 +52,12 @@ your distribution's Tkinter package for the selected Python version.
 
 Launch with `python scripts/telemetry-gui.py`. On macOS, double-clicking
 `Telemetry.command` uses the checkout's `.venv` automatically and closes its
-dedicated Terminal window after a clean GUI exit. Windows with other tabs are
-left open. macOS may request permission to control Terminal on first use.
-Command-line-only
-installations can use `.[live]` instead of `.[gui]` and do not need Tk.
+dedicated Terminal window after a clean GUI exit. Terminal windows containing
+other tabs remain open. macOS may request permission to control Terminal on first use.
+Command-line-only installations can use `.[live]` instead of `.[gui]` and do not
+need Tk. Install `tzdata` as well if the system lacks an IANA time-zone database
+and the simulated-lap script reports missing Eastern timezone data; the GUI
+dependencies already include it.
 
 ## Configure local credentials and storage
 
@@ -71,37 +79,73 @@ docker compose config --quiet
 docker compose up -d influxdb grafana
 ```
 
+The GUI's **Open Docker** button can open Docker Desktop. Its **Start Grafana +
+InfluxDB** button starts both services without opening a serial port or starting
+a capture session. The **Live dashboard** and **Recorded runs** buttons also
+start the services when idle and open the selected dashboard after readiness
+checks. Docker's engine must be running before those checks succeed.
+
 Open http://localhost:3000/d/osprey-can3. The Grafana username is `admin`; use
 `GRAFANA_ADMIN_PASSWORD` from this computer's `.env`. Services bind to localhost.
 InfluxDB defaults to organization `osprey-racing`, bucket `telemetry-test` and
 http://127.0.0.1:8086. Grafana connects to it inside Docker using the configured
-read/write token. No internet is required for capture once dependencies and
-Docker images are installed.
+token. No internet is required for capture once dependencies and Docker images
+are installed; Google Drive synchronization requires a connection.
 
 Database initialization only runs on a new volume. Editing `.env` afterward
 does not rotate passwords/tokens already stored in the databases. Docker volumes
 persist across restarts; `docker compose stop` is safe for ending services.
 Do not remove volumes to stop a run. Git does not transfer these databases.
 
-## Prepare the ESP32 for capture
+## Prepare the car and ground ESP32s
+
+### Car: CAN3 streaming firmware
 
 Open [can3_stream.ino](../firmware/can3_stream/can3_stream.ino) in Arduino IDE.
-Use the board configuration matching the hardware; this laptop's working setup
-used **ESP32 Wrover Module**, upload speed **115200**. The sketch uses GPIO 4 TX,
-GPIO 5 RX through the CAN transceiver, a 1 Mbit/s bus and NORMAL mode. Retain the
-verified car wiring. It sends all 27 configured channels as JSON over USB at
-115200 baud, with up to 10 updates per second per channel.
+Keep [radio_config.h](../firmware/can3_stream/radio_config.h) in the same
+`firmware/can3_stream/` folder as the `.ino`; Arduino should show it as another
+sketch tab. Opening or copying only the `.ino` without this header causes the
+`radio_config.h` not found error.
+
+Select **ESP32 Wrover Module** for the current car board and upload speed
+**115200**. Use the board setting matching the hardware for any replacement.
+The configured connections are:
+
+| Interface | Configuration |
+| --- | --- |
+| CAN through transceiver | ESP32 GPIO4 TX, GPIO5 RX; 1 Mbit/s; NORMAL mode |
+| Radio UART2 | ESP32 GPIO19 TX → radio RX; radio TX → ESP32 GPIO18 RX |
+| Radio UART and USB | 115200 baud |
+
+GPIO18 RX / GPIO19 TX were confirmed for both car and ground boards. GPIO16/17
+are reserved for PSRAM in this WROVER setup and must not be used for the radio.
+Retain the verified wiring, with UART TX connected to the opposite device's RX.
+
+The car sketch forwards the latest values for all 27 configured CAN IDs as
+newline-delimited raw JSON over USB and radio, with at most 10 updates per
+second per channel. A channel only produces output after a new valid CAN frame
+arrives. The radio UART startup message establishes initialization, not an RF
+link or incoming CAN data.
+
+### Ground: radio-to-USB bridge
+
+The ground ESP32 uses the team's separate UART-to-USB bridge sketch at 115200
+baud, with RX GPIO18 / TX GPIO19. That sketch is not included in this repository.
+Its `Received Data: ` prefix is accepted by the Python receiver. The car
+`can3_stream` sketch requires a CAN transceiver and is not the ground bridge.
+Connect the laptop to the **ground ESP32** for wireless capture; select that
+board's USB serial port in the GUI. Direct USB capture from the car ESP32 is
+also supported for bench checks.
 
 Close the Python receiver before flashing. Close Arduino Serial Monitor before
 starting Python. Only one program can own the USB port. A teammate who only
 replays downloaded recordings does not need an ESP32.
 
-For the pending RFD900x2 wireless link, see [Wireless preparation](technical-reference.md#rfd900x2-wireless-preparation).
-Radio output is configured for GPIO18 RX / GPIO19 TX at
-115200 baud. GPIO16/17 in the initial trial sketch are not the selected radio pins.
-Physically confirm the car-side UART connections before uploading; the supplied
-ground-side sketch does not establish them. Validate all-channel operation on
-the hardware before a car session.
+See [Wireless transport](technical-reference.md#rfd900x2-wireless-transport) for
+radio settings and the bench-test sequence. All-channel wireless throughput,
+range and running-car behavior still require hardware testing. Before a real
+test, use the GUI's **Channel health** tab during capture to confirm that all
+expected channels are arriving.
 
 ## Optional automatic Google Drive sharing
 
@@ -126,13 +170,30 @@ copied automatically. Removing the setting disables automatic copies.
 
 ## Verify installation
 
+Run the unit tests, then generate and upload a two-minute demonstration lap:
+
 ```sh
 python -m unittest discover -s tests -q
-python scripts/receive-usb.py --simulate --protocol can3 --samples 270 --rate 270 --dry-run
+python scripts/simulate-lap.py --upload
 ```
 
-The dry run creates a local test recording and prints points without writing to
-InfluxDB or the configured Drive folder. Omit `--dry-run` to write labeled
-simulation data to InfluxDB, then choose Simulation on live CAN3.
+The services must be running for `--upload`. The script generates all 27
+channels at 10 Hz (32,400 samples), validates a local JSONL recording, then loads
+it into InfluxDB. Generation is offline and does not take two minutes to run.
+Open its printed **Recorded Runs** link to load the simulated lap and its
+absolute start/end dates together. The catalog's **Origin** column labels it
+**Simulation**; it is not a live car test. RPM reaches 9,500 at 40–46 seconds to
+exercise the 9,000 threshold, and oil temperature crosses 212°F later in the lap.
+These values illustrate the graphs and do not establish sensor calibration or
+safe operating limits.
+
+The JSONL stays in `data/recordings/`; generated laps are not automatically
+copied to Drive. Omit `--upload` to create only the local recording and follow
+the printed replay command when ready to load it. A historical simulated lap
+is reviewed in **Recorded Runs**, rather than as current data in live CAN3.
+
+For saved real or simulated runs, choose **Open run** in the Recorded Runs
+catalog to load the test's actual time range. The GUI's **Recorded runs** button
+opens the latest stored run with those bounds automatically.
 
 Continue with [Daily operation](session-quickstart.md).

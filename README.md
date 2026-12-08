@@ -1,17 +1,24 @@
 # Osprey Racing telemetry
 
-The ESP32 sends CAN3 readings over USB to a Python receiver. The receiver saves
-them to local InfluxDB and a JSONL recovery recording. Grafana displays live
-readings and saved runs. Completed USB recordings can be copied automatically
-to the team's Google Drive folder.
+Telemetry capture and analysis for 27 CAN3 channels from the MoTeC C125. The car
+ESP32 reads the CAN bus through a transceiver and streams frames through an
+RFD900x radio pair. A ground ESP32 forwards received frames over USB to the
+laptop. Direct USB capture from the car ESP32 is also supported.
+
+The Python receiver saves incoming messages to a local JSONL recovery recording
+and uploads raw readings to InfluxDB. Grafana queries InfluxDB for live plots and
+recorded-run analysis. Both services run locally in Docker; the receiver runs on
+the laptop. Completed recordings can be copied automatically to a shared Google
+Drive folder through Drive for desktop.
 
 For capture, double-click **[Telemetry.command](Telemetry.command)** on macOS,
 or run `python scripts/telemetry-gui.py` in the project environment. The desktop
 launcher names sessions, checks Docker and serial-port availability, starts
 InfluxDB/Grafana, and provides recording controls and dashboard links. The services
-can also be started on their own to review saved runs without a receiver. A
-channel-health tab shows reception status, rates and raw readings for all 27 CAN3
-channels during capture.
+can also be started on their own to review saved runs without a receiver. The
+**Telemetry Setup** and **Channel health** tabs provide session controls and
+reception status, receive rates and raw readings for all 27 channels. Capture
+uses 115200 baud; the firmware forwards up to 10 updates per channel per second.
 
 - [First-time setup](docs/setup.md): install dependencies, configure credentials and Drive, and prepare the ESP32.
 - [Daily operation](docs/session-quickstart.md): start a named run, stop, review, share and replay recordings.
@@ -19,8 +26,39 @@ channels during capture.
 
 | Dashboard | Purpose |
 | --- | --- |
-| [CAN3](http://localhost:3000/d/osprey-can3) | Live USB/Simulation readings; refreshes every second. |
+| [CAN3](http://localhost:3000/d/osprey-can3) | Live USB receiver/Simulation inputs; refreshes every second. Radio reception uses USB receiver. |
 | [Recorded Runs](http://localhost:3000/d/osprey-recorded) | USB and simulated runs; Open run automatically loads the test's recorded dates. |
+
+The GUI's **Recorded runs** button opens the most recently started stored run
+at its actual start and end times. Each graph's bottom legend shows the received
+message rate averaged over five seconds. Browser refresh, received message rate
+and the sensor's own sampling rate are separate.
+
+## Display thresholds and simulation
+
+| Channel | Configured colors in live and recorded dashboards |
+| --- | --- |
+| Coolant temperature | Green below 100°C; red at 100°C and above. |
+| Oil temperature | Yellow below 20°F; green from 20°F to below 212°F; red at 212°F and above. |
+| Engine speed | Green below 9,000; red at 9,000 and above, assuming one raw count equals one RPM. |
+
+These settings color graph lines and show threshold markers; notification alert
+rules are not configured. Several conversion factors remain provisional, and
+both rear suspension channels still require calibration.
+
+For dashboard testing without the car, start the services and run
+`python scripts/simulate-lap.py --upload` in the project environment. It creates
+a two-minute, 10 Hz run across all 27 channels, including 9,500 RPM and oil above
+212°F. Open the printed Recorded Runs link. Generated runs are marked
+**Simulation** and are not copied to Drive automatically. See
+[Daily operation](docs/session-quickstart.md) for the full workflow.
+
+## Recording and sharing
+
+The receiver records continuously while a session is running. Stopping ends
+capture and triggers the optional Drive copy; it is not required for readings
+already written to InfluxDB to be stored. Keep the local JSONL for replay if a
+database upload is interrupted.
 
 GitHub shares code and dashboard configuration. Telemetry recordings, database
 volumes, backups and `.env` credentials remain local. Completed JSONL recordings
@@ -30,13 +68,12 @@ analysis in Grafana.
 ## Project layout
 
 - `firmware/can3_stream/`: all-channel ESP32 streaming sketch.
-- `scripts/`: start capture, replay recordings, retry Drive copies and create credentials.
-- `src/osprey_telemetry/live/`: receiver, recording, Drive copy and channel definitions.
+- `scripts/`: GUI, capture, replay, lap simulation, Drive-copy retry and credential setup.
+- `src/osprey_telemetry/live/`: receiver, recording, GUI operations, simulation and channel definitions.
 - `config/grafana/`: both dashboard definitions and datasource provisioning.
 - `data/recordings/`: local JSONL recordings, excluded from Git.
 - `backups/`: local backups, excluded from Git.
-- `tests/`: receiver, recovery and Drive-copy checks.
+- `tests/`: receiver, recovery, GUI, simulation, run-link and dashboard-query checks.
 
-The runtime uses only InfluxDB and Grafana. Retired CSV/PostgreSQL/Prometheus
-files and old CSV exports were archived locally under `backups/legacy-csv-cleanup-2026-11-17/`.
-Their existing Docker volumes were not deleted.
+The current runtime uses only InfluxDB and Grafana; CSV import/export is not part
+of the capture or analysis workflow.

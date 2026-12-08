@@ -6,23 +6,36 @@ For installation see [First-time setup](setup.md); for capture and sharing see
 ## Current system
 
 ```text
-Car CAN3 -> ESP32 CAN transceiver / streaming firmware -> USB -> Python receiver
-                                                               |-> InfluxDB -> Grafana
-                                                               |-> local JSONL
-                                                                   -> closed copy to Drive
+C125 CAN3 -> CAN transceiver -> car ESP32-WROVER -> car RFD900x
+                                                    ~~~ radio ~~~
+                             laptop USB <- ground ESP32 <- ground RFD900x
+                                  |
+                             Python receiver
+                                  |-> local JSONL -> completed copy to Google Drive
+                                  |-> InfluxDB -> Grafana
 ```
 
 InfluxDB and Grafana run locally in Docker. The receiver runs directly on the
-laptop to access USB. Grafana is the viewer; Python writes the readings. The
-receiver sends InfluxDB line-protocol points over its HTTP API; the database
+laptop to read the ground ESP32's USB serial port. Direct USB from the car ESP32
+also remains available for bench checks and debugging. Both transports use the
+same Python receiver and Grafana **USB receiver** input; `source=usb` describes
+the laptop's serial connection, not whether the upstream link is wireless.
+
+Grafana is the viewer; Python writes the readings. The receiver sends InfluxDB
+line-protocol points over its HTTP API; the database
 manages its own disk files. Grafana uses its Flux datasource to query them.
 The default bucket is `telemetry-test`, with no automatic retention expiry.
 Changing a graph factor does not rewrite the stored raw readings.
 
 ## Firmware and wire format
 
-The working sketch is [can3_stream.ino](../firmware/can3_stream/can3_stream.ino).
-It uses GPIO 4 TX / GPIO 5 RX, a CAN transceiver, 1 Mbit/s and NORMAL mode.
+The car sketch is [can3_stream.ino](../firmware/can3_stream/can3_stream.ino).
+Keep [radio_config.h](../firmware/can3_stream/radio_config.h) in the same
+`firmware/can3_stream/` folder as the `.ino` file. Open the `.ino` in Arduino IDE;
+the header is part of that sketch, not a separately installed Arduino library.
+The exact filename is `radio_config.h`, with an underscore.
+
+The sketch uses GPIO 4 TX / GPIO 5 RX, a CAN transceiver, 1 Mbit/s and NORMAL mode.
 It accepts standard non-remote frames with exactly two payload bytes for the
 configured IDs. IDs in the channel sheet are **hexadecimal**: throttle `022`
 means `0x022` (decimal 34), not decimal 22.
@@ -35,102 +48,63 @@ USB runs at 115200 baud. Each new sample is a newline-terminated JSON message:
 
 `can_id` is the actual ID as a decimal JSON integer. `data` preserves the two
 received bytes as hexadecimal text. A CAN receive task updates the latest value;
-the output loop forwards new values at up to 10 Hz per channel. Intermediate
-frames are intentionally downsampled. This is live visualization sampling,
-not a full-rate CAN-bus logger. Startup text is ignored as invalid input.
+the output loop forwards new samples on a 100 ms interval, at up to 10 Hz per
+channel. A channel without a new CAN frame is not retransmitted; intermediate
+frames between output cycles are intentionally downsampled. This is live
+visualization sampling, not a full-rate CAN-bus logger. Startup text does not
+produce database readings and is retained locally as invalid input.
 
 The receiver also accepts earlier diagnostic-table rows and single-channel
 `ID: 0x012 | Raw: 0 | Sensor Reading: 0.0 Unit` messages. Those are compatibility
 formats; the all-channel JSON sketch is the normal setup. The diagnostic sketch
 under `firmware/can3_diagnostic/` remains available for troubleshooting.
 
-## RFD900x2 wireless preparation
+## RFD900x2 wireless transport
 
-Optional UART radio output is implemented in the same `can3_stream` sketch;
-configuration is in [radio_config.h](../firmware/can3_stream/radio_config.h).
-**WIP: radio output is configured for RX GPIO18 / TX GPIO19 at 115200 baud.
-Car-side physical wiring and all-channel radio operation still need verification.**
-USB output remains available for debugging. All-channel radio operation still
-needs hardware verification; no modem settings have been changed by these edits.
+Radio output is enabled in the current `radio_config.h`
+(`CAN3_RADIO_ENABLED=1`). Both car and ground ESP32 UART connections have been
+confirmed as **GPIO18 RX / GPIO19 TX at 115200 baud**:
 
-```text
-C125 CAN3 -> transceiver -> ESP32-WROVER -> UART -> car RFD900x2
-                                                    ~~~ radio ~~~
-                            laptop <- USB/FTDI <- ground RFD900x2
-```
+- ESP32 GPIO19 TX connects to its radio's RX.
+- The radio's TX connects to ESP32 GPIO18 RX, with a common ground.
+- The car's CAN interface remains on GPIO4 TX / GPIO5 RX.
 
-The team confirmed WROVER. GPIO16/17 can be reserved for PSRAM; this firmware
-rejects them for the radio. GPIO19 TX -> radio RX and radio TX -> GPIO18 RX are selected in
-`radio_config.h`. The supplied ground-side sketch uses those pins, but that
-does not establish the car-side connections. Physically verify both car-side
-wires before uploading the enabled radio configuration.
-The radio RX connects to ESP32 TX, radio TX to ESP32 RX, with common ground.
-Confirm the modem's main UART cable pinout and a suitable radio power supply
-before connection; the car's existing ESP32 supply has not been qualified for
-the radio load. CAN remains on GPIO4/5.
+The car module is WROVER; the firmware rejects GPIO16/17 for the radio because
+those pins are reserved for PSRAM in this setup. GPIO18/19 replace the pins in
+the early trial sketch. `CAN3_RADIO_BAUD` controls the ESP32 UART, not the modem's
+RF configuration. `CAN3_STREAM_INTERVAL_MS=100` controls the output interval.
+Setting `CAN3_RADIO_ENABLED=0` produces direct USB output only.
 
-Radio mode sends the exact same newline-delimited CAN JSON frames over both USB
-and UART2. Diagnostic text stays on USB. The ground ESP32 receives radio UART on
-its own GPIO18/19 and adds `Received Data: ` before printing each line over USB;
-Python accepts both plain JSON and this prefixed JSON format. Python, recording/replay, InfluxDB and
-Grafana continue to use the existing schema. Read the ground radio's serial port,
-not the car ESP32's former USB port. `source=usb` still means physical serial input
-on the laptop; it does not distinguish direct USB from radio/FTDI transport.
+The car sketch sends the same newline-delimited CAN JSON over USB and UART2;
+startup diagnostics stay on USB. The ground ESP32 forwards radio UART lines to
+its USB connection, adding `Received Data: ` before each line. Python accepts
+both the plain JSON and this prefix. Select the **ground ESP32's USB serial
+port** on the laptop for wireless capture. The repository contains the car
+streaming sketch; the ground forwarding sketch is currently maintained outside
+this repository.
 
-### Observed settings and unresolved checks
+The supplied radio configuration identifies RFD SiK 3.57 on RFD900X2, with
+`SERIAL_SPEED=115` (115200 UART baud), `AIR_SPEED=224`, `NETID=14`,
+`MAVLINK=0` and `RTSCTS=0`. These are supplied settings, not a saved readback of
+both modems. The ESP32s use ordinary UART JSON without hardware flow control;
+RF packet boundaries do not replace the serial newline delimiters. The air-rate
+setting alone does not establish usable throughput or end-to-end latency.
+Radio pairing, antenna and power configuration are handled on the hardware;
+the Python receiver does not configure the modems.
 
-The supplied screenshot identifies **RFD SiK 3.57 on RFD900X2**. The parameter
-list and screenshot are observations, not confirmed readbacks from both radios.
+Before a car test, start a named session from the launcher and use **Channel
+health** to confirm all expected IDs and their receive rates. Verify readings
+against the dash, then check sustained reception and range under the intended
+conditions. Startup messages such as `Radio UART ready` and `CAN3 stream ready`
+only confirm local initialization. They do not establish an RF link or CAN
+reception. All-channel wireless operation, range and engine-running performance
+still require test evidence; confirmed pins and earlier channel reception do
+not establish those results.
 
-| Parameter | Supplied value | Integration meaning |
-| --- | --- | --- |
-| SERIAL_SPEED | 115 | 115200 baud on the modem UART; ESP32 radio output defaults to 115200. |
-| AUXSER_SPEED | 115 | Auxiliary UART; do not confuse it with the main telemetry UART. |
-| AIR_SPEED | 224 | Air-rate setting, separate from the UART baud; usable throughput must be tested. |
-| NETID | 14 | Read back on both radios. |
-| MIN_FREQ / MAX_FREQ | 902000 / 928000 | Read back on both radios. |
-| NUM_CHANNELS | list: 51; screenshot: 5 | Resolve the discrepancy and match both saved settings. |
-| AIR_FRAMELEN | 120 | Keep serial newline framing independent of RF packet boundaries. |
-| MAVLINK | 0 | Existing stream is application JSON, not MAVLink. |
-| RTSCTS | 0 | Current firmware uses UART without hardware flow control. |
-| ENCRYPTION_LEVEL | 0 | Encryption is disabled in the supplied settings. |
-
-The tool's top connection baud shows 57600 while the modem setting shows 115.
-After saving and reading settings back, reconnect each host at its attached
-modem's actual UART baud. A modem's own host baud must match the device attached
-to it; the two modems' UART bauds are not inherently required to be identical.
-Matching both at 115200 simplifies this setup. The screenshot's empty remote
-section does not establish an RF link. Verify matching firmware and required RF
-parameters on both ends with remote readback before involving CAN.
-
-### Bench-test sequence
-
-1. Confirm hardware pins, cable pinout, power and antennas, and configure the
-   radio pair with its RFDesign tools. Save and read back both configurations.
-2. Pass a plain text message between the two serial endpoints. Do not inject
-   fake CAN readings into a real vehicle session to test the radios.
-3. Physically verify the car-side UART wiring against the configured GPIO18 RX /
-   GPIO19 TX (change the header if needed), then upload the streaming sketch.
-   Verify that ground-side serial output contains complete JSON lines, then
-   close the tools/terminal before starting Python.
-4. Start a uniquely named receiver session against the ground radio's port:
-
-```sh
-python scripts/start-can3.py --port COM11 --baud 115200 --session 2026-11-18__14-30-00__shop__no-driver
-```
-
-Replace the example session time and port with actual values. On macOS, list
-ports with `python scripts/receive-usb.py --list-ports`. Verify one moving channel,
-then all channels and sustained throughput before range testing.
-
-The receiver timestamps radio arrivals on the laptop. No sensor acquisition
-clock, packet sequence tracking or automatic RF-loss measurement is implemented
-in this first UART adaptation. A local JSONL can only preserve messages that
-reach Python. Radio disconnections, retries and latency need hardware testing;
-the configured air rate alone does not establish delivery performance.
-
-References: [RFDesign peer-to-peer SiK manual](https://www.rfdesign.com.au/wp-content/uploads/2024/04/RFD900x-Peer-to-peer-V3.X-User-Manual-V1.4.pdf)
-and [Espressif ESP32 PSRAM pin mapping](https://documentation.espressif.com/esp32_datasheet_en.html).
+Python timestamps arrivals on the laptop. Sensor acquisition timestamps, packet
+sequence tracking and automatic RF-loss measurement are not implemented. A local
+JSONL preserves only messages that reach Python; it cannot recover losses on
+the CAN bus or radio link.
 
 ## Stored readings and recovery
 
@@ -141,9 +115,10 @@ acquisition times. Source is `usb` or `simulation`.
 
 Each local JSONL file starts with session metadata, followed by sample records
 containing original text, receipt time and the exact database point. Invalid
-complete lines are retained with a null point. Each append is flushed and synced
-to disk before upload queueing. JSONL is actual telemetry data, not an import
-instruction file. The replay script supplies the database import logic.
+complete lines are retained with a null point. During receiver capture, each
+append is flushed and synced to disk before upload queueing. JSONL is actual
+telemetry data, not an import instruction file. The replay script supplies the
+database import logic.
 
 USB reads run separately from writes. Writes batch at 50 points or 0.5 seconds;
 the in-memory upload queue holds 5,000 points. Failed writes retry with original
@@ -154,8 +129,9 @@ and oversized discarded lines are not preserved. Radio/bus losses before USB
 cannot be recovered by the laptop.
 
 Replay validates a whole recording before writing it and preserves timestamps
-and tags. Damaged or truncated recordings are rejected. Keep originals intact
-before investigating recovery. The optional `--local-only` receiver mode records
+and tags. Replaying the same file into the same bucket writes the same points,
+rather than creating a new run. Damaged or truncated recordings are rejected.
+Keep originals intact before investigating recovery. The optional `--local-only` receiver mode records
 without InfluxDB; `--dry-run` prints rather than writes database points and still
 creates a local recording. Use `--record` to choose a new file; files are not
 overwritten.
@@ -170,9 +146,10 @@ and styling are in [can3.json](../config/grafana/dashboards/can3.json) and
 channel metadata alone does not update those provisioned dashboard queries;
 keep all three consistent when changing a factor.
 
-All listed channels have been verified as received; that does not establish
-sensor calibration. Values use signed big-endian counts except battery voltage,
-which uses unsigned big-endian counts. Offsets are currently zero.
+All listed channels were verified as received during earlier channel checks;
+that does not establish sensor calibration or complete wireless validation.
+Values use signed big-endian counts except battery voltage, which uses unsigned
+big-endian counts. Offsets are currently zero.
 
 | CAN ID (hex) | Channel | Display conversion | Unit | Status |
 | --- | --- | --- | --- | --- |
@@ -215,7 +192,8 @@ requires the suspension geometry/motion ratio.
 
 - **CAN3:** only USB receiver/Simulation selection; 1-second refresh. Latest cards
   require a point received within five seconds. Firmware sample rate and browser
-  refresh rate are separate.
+  refresh rate are separate: the stream can contain up to 10 updates per channel
+  per second while Grafana redraws once per second.
 - **Recorded Runs:** USB and simulation session catalog for the past 365 days,
   with an Origin column distinguishing generated data; no Input
   selector or automatic refresh. Open run selects both a session and its actual
@@ -228,6 +206,8 @@ requires the suspension geometry/motion ratio.
   into an invalid time range.
   Last-value cards use the selected historical window, not the last five seconds.
   An active session can appear in the catalog; refresh to update its end time.
+  The end bound includes the final stored sample, accounting for Flux's exclusive
+  range stop and the URL's millisecond precision.
 - **Receive-rate legends:** every sensor graph shows `Channel · X Hz` below the
   plot; shared graphs show a separate rate for each channel. Rates count stored
   raw messages over five seconds, using one raw field per frame, so an unchanged
@@ -248,25 +228,41 @@ requires the suspension geometry/motion ratio.
 - **G forces:** signed raw /100; displayed graph range 0–3 G. Values outside that
   display range remain stored.
 
-Threshold colors are visualization settings, not a newly configured notification
-system. CSV dashboard controls, the USB-only demo dashboard and Bristol example
-were removed. The retired CSV importer, parser, PostgreSQL and Prometheus
-services/configuration were also removed. Their files and old CSV exports were
-archived under `backups/legacy-csv-cleanup-2026-11-17/`; existing legacy Docker
-volumes were left intact. InfluxDB is the only telemetry database in use.
+Threshold colors are visualization settings; notifications require separate
+Grafana alert rules. InfluxDB is the telemetry database. The current workflow
+does not use CSV import/export, PostgreSQL or Prometheus.
+
+## Simulated lap
+
+With InfluxDB and Grafana running, `python scripts/simulate-lap.py --upload`
+generates a 120-second lap with all 27 channels at 10 Hz, validates its 32,400
+samples, uploads them and prints a Recorded Runs link with absolute dates. Omit
+`--upload` to create only a local replay-compatible JSONL. Each generated run
+has `source=simulation`, a session name containing `simulation-lap` and an
+**Origin** of **Simulation** in the catalog; it is not copied to Drive.
+
+The scenario holds 9,500 RPM at 40–46 seconds and oil above 212°F during the later
+part of the lap, alongside acceleration, braking, corners and suspension bumps.
+Its current coolant profile remains below 100°C. These values exercise graph
+behavior; they are not car measurements, a calibrated vehicle model or proposed
+operating limits. The generator inverts the current display factors. RPM, fuel
+level and yaw use illustrative raw counts where real scaling is unresolved.
+Generated files are flushed and synced at completion, unlike the per-message
+sync used for hardware capture.
 
 ## Run identity and team sharing
 
-New sessions use `YYYY-MM-DD__HH-MM-SS__location__driver`, with Eastern start time
-and no extension. JSONL filenames on the laptop use timestamp IDs; the header
-contains the session. Shared copies use a sanitized session name plus a unique
+New launcher sessions use `YYYY-MM-DD__HH-MM-SS__location__driver`, with Eastern
+start time and no extension. Receiver JSONL filenames on the laptop default to
+timestamp IDs; the header contains the session. Shared copies use a sanitized
+session name plus a unique
 suffix. Renaming a file does not change the embedded session.
 
 The first all-channel run uses internal session `can3-all-live-20261111` and the
 friendly label `2026-11-11__17-11-50__shop__no-driver`. Its mapping is documented
 in [run-names.json](../config/run-names.json) and explicitly applied in the
-Recorded Runs selector, catalog and filters. Editing this metadata file alone
-does not automatically rename dashboard results or database tags.
+Recorded Runs catalog and filters. Editing this metadata file alone does not
+automatically rename dashboard results or database tags.
 
 The private `.env` setting `RECORDING_SYNC_DIR` selects an existing Drive for
 desktop folder on each computer. After a USB recording closes, the receiver
@@ -274,7 +270,8 @@ stages a copy, verifies its SHA-256 hash, and renames it to a uniquely named JSO
 The local original remains. Drive for desktop uploads it independently; the
 receiver cannot confirm cloud completion. An unavailable folder is not created
 silently; the copy fails and can be retried with `scripts/sync-recording.py`.
-Simulations copy only when an explicit `--sync-dir` is supplied.
+The receiver's simulations copy only when an explicit `--sync-dir` is supplied;
+the lap generator does not perform Drive copies.
 
 Git excludes `.env`, `data/recordings/` and `backups/`. Database volumes also do
 not travel through Git. Teammates use their own credentials, download a completed
@@ -287,8 +284,10 @@ points against recorded points.
 Grafana dashboards and datasources are provisioned from `config/grafana/` through
 Docker mounts. Keep intentional dashboard edits in the repository files so they
 transfer to other computers. Both dashboards should receive matching conversion,
-color and threshold changes. Restart/reload Grafana provisioning when needed.
-The current session selector's friendly-name mapping is explicit in its queries.
+color and threshold changes. Refresh the browser after provisioning reloads;
+`docker compose restart grafana` forces the service to reload the files when
+needed. The hidden session variable's friendly-name mapping is explicit in its
+queries. Graph changes affect live and historical views of the same raw data.
 
-Use `python -m unittest discover -s tests -q` for receiver, recording, replay,
-Drive-copy checks. Raw recordings and private Drive paths should not be committed.
+Use `python -m unittest discover -s tests -q` for the automated checks. Raw
+recordings and private Drive paths should not be committed.
