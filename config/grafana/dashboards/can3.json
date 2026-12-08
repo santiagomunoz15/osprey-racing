@@ -2,7 +2,7 @@
   "uid": "osprey-can3",
   "title": "Osprey Racing - CAN3",
   "schemaVersion": 39,
-  "version": 21,
+  "version": 22,
   "editable": true,
   "tags": [
     "osprey-racing",
@@ -155,7 +155,7 @@
     {
       "id": 5,
       "title": "Coolant Temperature \u00b7 0x005",
-      "description": "230 counts = 23 degrees C. Original raw data is retained in InfluxDB. Sensor note: 230 (23 degrees C); dash note: \nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.",
+      "description": "230 counts = 23 degrees C. Original raw data is retained in InfluxDB. Sensor note: 230 (23 degrees C); dash note: \nReceive rate in the bottom legend: valid messages stored per second over the last 5 seconds. Stale after 2 seconds without a reading. Live rate uses the current time.\nCoolant temperature stays green below 100 degrees C and turns red at 100 degrees C and above. Threshold line shown.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -181,10 +181,30 @@
         "defaults": {
           "unit": "celsius",
           "custom": {
-            "spanNulls": false
+            "spanNulls": false,
+            "gradientMode": "scheme",
+            "thresholdsStyle": {
+              "mode": "line"
+            }
           },
           "decimals": 1,
-          "displayName": "Coolant Temperature \u00b7 ${__field.labels.receive_rate}"
+          "displayName": "Coolant Temperature \u00b7 ${__field.labels.receive_rate}",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 100
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
         },
         "overrides": []
       },
@@ -1840,6 +1860,28 @@
               {
                 "id": "displayName",
                 "value": "Coolant Temperature"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 100
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
               }
             ]
           },
