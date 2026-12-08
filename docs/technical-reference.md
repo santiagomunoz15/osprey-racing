@@ -218,7 +218,14 @@ requires the suspension geometry/motion ratio.
   refresh rate are separate.
 - **Recorded Runs:** USB and simulation session catalog for the past 365 days,
   with an Origin column distinguishing generated data; no Input
-  selector or automatic refresh. Click a session to set its actual time range.
+  selector or automatic refresh. Open run selects both a session and its actual
+  first-to-last-sample time range. The session variable remains available to
+  links but is hidden from the toolbar, preventing a session-only selection
+  from leaving unrelated dates on the graphs. The GUI opens the most recently
+  started stored run with absolute bounds; a bare dashboard URL uses the saved
+  session and absolute range. Catalog links pass `start_ms.numeric:raw` and
+  `end_ms.numeric:raw` so date display formatting cannot change epoch milliseconds
+  into an invalid time range.
   Last-value cards use the selected historical window, not the last five seconds.
   An active session can appear in the catalog; refresh to update its end time.
 - **Receive-rate legends:** every sensor graph shows `Channel · X Hz` below the

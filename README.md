@@ -20,7 +20,7 @@ channels during capture.
 | Dashboard | Purpose |
 | --- | --- |
 | [CAN3](http://localhost:3000/d/osprey-can3) | Live USB/Simulation readings; refreshes every second. |
-| [Recorded Runs](http://localhost:3000/d/osprey-recorded) | Saved USB sessions; click a run to load its time range. |
+| [Recorded Runs](http://localhost:3000/d/osprey-recorded) | USB and simulated runs; Open run automatically loads the test's recorded dates. |
 
 GitHub shares code and dashboard configuration. Telemetry recordings, database
 volumes, backups and `.env` credentials remain local. Completed JSONL recordings

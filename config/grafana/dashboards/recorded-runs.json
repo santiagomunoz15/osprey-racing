@@ -2,7 +2,7 @@
   "uid": "osprey-recorded",
   "title": "Osprey Racing \u2014 Recorded Runs",
   "schemaVersion": 39,
-  "version": 18,
+  "version": 22,
   "editable": true,
   "tags": [
     "osprey-racing",
@@ -11,8 +11,8 @@
   ],
   "timezone": "browser",
   "time": {
-    "from": "now-12h",
-    "to": "now"
+    "from": "2026-12-01T16:02:41.655Z",
+    "to": "2026-12-01T16:22:56.494Z"
   },
   "refresh": "",
   "templating": {
@@ -32,10 +32,11 @@
         "includeAll": false,
         "allValue": null,
         "current": {
-          "text": "2026-11-11__17-11-50__shop__no-driver",
-          "value": "2026-11-11__17-11-50__shop__no-driver"
+          "text": "2026-12-01__11-02-19__shop__no-driver",
+          "value": "2026-12-01__11-02-19__shop__no-driver"
         },
-        "options": []
+        "options": [],
+        "hide": 2
       },
       {
         "name": "encoding",
@@ -55,7 +56,7 @@
     {
       "id": 1,
       "type": "text",
-      "title": "Recorded CAN3 runs",
+      "title": "Selected run \u00b7 ${session}",
       "gridPos": {
         "x": 0,
         "y": 9,
@@ -64,7 +65,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Click a **session name in Saved runs** to open its complete recorded time range. The plots match Live CAN3: same channels, colors, units and thresholds. Drag to zoom into a section; last-value cards follow that selected interval. No automatic refresh. Current factors are applied to historical raw data, including provisional conversions.\n\nUSB sessions and generated simulations are available. The Origin column identifies simulations."
+        "content": "**Choose a run using Open run in the Saved runs table above.** Its recorded start and end times are applied automatically, including older tests.\n\nDrag across a graph to zoom. Click Open run again to restore the complete test. Simulations are marked in the Origin column. Current conversion factors and thresholds apply to recorded data."
       }
     },
     {
@@ -2480,7 +2481,7 @@
     {
       "id": 2000,
       "type": "table",
-      "title": "Saved runs \u00b7 click a session to analyze the complete run",
+      "title": "Saved runs \u00b7 Open run sets the recorded dates automatically",
       "gridPos": {
         "x": 0,
         "y": 0,
@@ -2494,7 +2495,7 @@
       "targets": [
         {
           "refId": "Runs",
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r._field == \"signed_be\" and (r.source == \"usb\" or r.source == \"simulation\"))\n  |> group(columns: [\"session\", \"source\"])\n  |> reduce(identity: {start_ms: 0, end_ms: 0, samples: 0}, fn: (r, accumulator) => ({\n    start_ms: if accumulator.start_ms == 0 or int(v: r._time) / 1000000 < accumulator.start_ms then int(v: r._time) / 1000000 else accumulator.start_ms,\n    end_ms: if int(v: r._time) / 1000000 > accumulator.end_ms then int(v: r._time) / 1000000 else accumulator.end_ms,\n    samples: accumulator.samples + 1\n  }))\n  |> map(fn: (r) => ({r with end_ms: r.end_ms + 1}))\n  |> group()\n  |> sort(columns: [\"start_ms\"], desc: true)\n  |> map(fn: (r) => ({r with session: if r.session == \"can3-all-live-20261111\" then \"2026-11-11__17-11-50__shop__no-driver\" else r.session}))\n  |> map(fn: (r) => ({r with source: if r.source == \"simulation\" then \"Simulation\" else \"USB receiver\"}))\n  |> keep(columns: [\"session\", \"source\", \"start_ms\", \"end_ms\", \"samples\"])"
+          "query": "from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r._field == \"signed_be\" and (r.source == \"usb\" or r.source == \"simulation\"))\n  |> group(columns: [\"session\", \"source\"])\n  |> reduce(identity: {start_ms: 0, end_ms: 0, samples: 0}, fn: (r, accumulator) => ({\n    start_ms: if accumulator.start_ms == 0 or int(v: r._time) / 1000000 < accumulator.start_ms then int(v: r._time) / 1000000 else accumulator.start_ms,\n    end_ms: if int(v: r._time) / 1000000 > accumulator.end_ms then int(v: r._time) / 1000000 else accumulator.end_ms,\n    samples: accumulator.samples + 1\n  }))\n  |> map(fn: (r) => ({r with end_ms: r.end_ms + 1}))\n  |> group()\n  |> sort(columns: [\"start_ms\"], desc: true)\n  |> map(fn: (r) => ({r with session: if r.session == \"can3-all-live-20261111\" then \"2026-11-11__17-11-50__shop__no-driver\" else r.session}))\n  |> map(fn: (r) => ({r with source: if r.source == \"simulation\" then \"Simulation\" else \"USB receiver\"}))\n  |> map(fn: (r) => ({r with open_run: \"Open run\"}))\n  |> keep(columns: [\"session\", \"source\", \"start_ms\", \"end_ms\", \"samples\", \"open_run\"])"
         }
       ],
       "options": {
@@ -2518,8 +2519,9 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "Analyze this run",
-                    "url": "/d/osprey-recorded?var-source=usb&var-session=${__data.fields.session}&from=${__data.fields.start_ms}&to=${__data.fields.end_ms}"
+                    "title": "Open complete run",
+                    "url": "/d/osprey-recorded?var-session=${__data.fields.session:percentencode}&var-encoding=${encoding}&from=${__data.fields.start_ms.numeric:raw}&to=${__data.fields.end_ms.numeric:raw}",
+                    "targetBlank": false
                   }
                 ]
               }
@@ -2580,10 +2582,38 @@
                 "value": "Channel samples"
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "open_run"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Review"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "data-links"
+                }
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open run",
+                    "url": "/d/osprey-recorded?var-session=${__data.fields.session:percentencode}&var-encoding=${encoding}&from=${__data.fields.start_ms.numeric:raw}&to=${__data.fields.end_ms.numeric:raw}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
           }
         ]
       },
-      "description": "Saved USB and simulated CAN3 sessions. Origin identifies generated simulations.",
+      "description": "Open run selects the session and its actual first-to-last-sample time range together. This list covers the past 365 days regardless of the graph time picker. Origin identifies generated simulations.",
       "transformations": [
         {
           "id": "organize",
@@ -2593,7 +2623,8 @@
               "source": 1,
               "start_ms": 2,
               "end_ms": 3,
-              "samples": 4
+              "samples": 4,
+              "open_run": 5
             },
             "excludeByName": {},
             "renameByName": {}
@@ -2620,5 +2651,5 @@
       "targetBlank": false
     }
   ],
-  "description": "Review saved USB and simulated CAN3 sessions using their recorded time ranges."
+  "description": "Select Open run in Saved runs to load a recorded CAN3 session with its actual start and end times. Includes clearly identified simulations."
 }

@@ -14,6 +14,8 @@ from urllib.error import URLError
 from urllib.request import urlopen
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from .recorded_runs import LIVE_DASHBOARD, RECORDED_DASHBOARD, latest_recorded_url
+
 
 class SetupError(RuntimeError):
     pass
@@ -111,6 +113,8 @@ class SessionController:
         self.cancel = threading.Event()
         self.stop_file = None
         self.lock = threading.Lock()
+        self.dashboard_lock = threading.Lock()
+        self.dashboard_worker = None
 
     def emit(self, kind, value):
         self.events.put((kind, value))
@@ -199,8 +203,32 @@ class SessionController:
             if not self.cancel.is_set():
                 self.emit('status', 'Grafana and InfluxDB are ready. Open a dashboard to view telemetry.')
                 if dashboard:
-                    self.emit('dashboard', dashboard)
+                    self._emit_dashboard_url(dashboard)
         self._begin(work)
+
+    def _emit_dashboard_url(self, dashboard):
+        url = LIVE_DASHBOARD
+        if dashboard == 'recorded':
+            try:
+                url = latest_recorded_url(self.root)
+            except (OSError, ValueError, KeyError, RuntimeError):
+                self.emit('warning', 'Could not determine the latest run time range. Opening Saved runs; click Open run to load a recorded interval.')
+                url = RECORDED_DASHBOARD
+        self.emit('dashboard_url', url)
+
+    def open_dashboard(self, dashboard):
+        """Open viewing links during capture without changing the receiver worker."""
+        if dashboard not in ('live', 'recorded'):
+            raise SetupError('Choose the live or recorded dashboard.')
+        if not self.dashboard_lock.acquire(blocking=False):
+            return
+        def work():
+            try:
+                self._emit_dashboard_url(dashboard)
+            finally:
+                self.dashboard_lock.release()
+        self.dashboard_worker = threading.Thread(target=work, daemon=True)
+        self.dashboard_worker.start()
 
     def check(self, port, baud):
         def work():

@@ -30,6 +30,9 @@ This starts the two services without opening a serial port or creating a session
 **Live dashboard** and **Recorded runs** also start both services when the launcher
 is idle, wait for readiness, then open the selected dashboard in the browser.
 During capture, these buttons open the dashboards while recording continues.
+**Recorded runs** opens the most recently started stored run with its actual
+start and end dates, even when the test took place several days earlier. With
+no saved runs, it opens the catalog.
 
 ### Verify channels in the launcher
 
@@ -147,13 +150,18 @@ docker compose stop
 ## 4. Review a saved run
 
 Open http://localhost:3000/d/osprey-recorded and refresh the page if needed.
-Click a session name in **Saved runs** to load its complete recorded time range.
+Click **Open run** in **Saved runs** to select a test and automatically load its
+complete recorded time range. The list covers the past 365 days independently
+of the graph time picker, so an older test remains available even when the
+picker shows the last day. The selected session name appears above the graphs.
 Drag on a graph to zoom; last-reading cards follow the selected interval.
 Recorded Runs reviews USB sessions and simulated runs and does not automatically
 refresh. The catalog's **Origin** column identifies simulations.
-Changing its Run dropdown alone does not reset the time picker; use the catalog
-link to load the run's bounds. The catalog covers the past 365 days, which is a
-viewing filter, not an automatic deletion policy.
+Click **Open run** again to restore the full test after zooming. The separate Run
+dropdown has been hidden so choosing a test always carries its dates with it.
+The 365-day catalog window is a viewing filter, not an automatic deletion policy.
+Opening the dashboard directly uses its saved session and absolute time range.
+The GUI's **Recorded runs** button resolves the latest stored run each time.
 
 Current dashboard factors and thresholds also apply to historical raw readings.
 Some factors remain provisional; rear suspension calibration is still pending.
@@ -214,7 +222,7 @@ synced, or copy backups to another drive. No CSV export is part of this workflow
 | Docker unavailable | Start Docker Desktop and wait for its engine. |
 | Received stays zero | Car/dash power, CAN wiring, streaming firmware and USB port. |
 | Received rises, written stalls | InfluxDB connection; keep the JSONL and replay after recovery. |
-| No saved-run plot | Click the session in Saved runs to load its time range. |
+| No saved-run plot | Click Open run in Saved runs to load the test and its dates together. |
 | Drive copy fails | Existing folder, desktop app and write permissions; retry the completed file. |
 
 For a test session, note the date, location, driver, car setup, conditions, run

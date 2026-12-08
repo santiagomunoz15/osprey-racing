@@ -1,6 +1,7 @@
 """Session naming, guarded startup and cooperative recording shutdown."""
 from datetime import datetime, timezone
 from pathlib import Path
+import threading
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,7 @@ class LauncherTests(unittest.TestCase):
              patch.object(controller, '_check_configuration'), \
              patch.object(launcher, 'command', return_value=subprocess.CompletedProcess([], 0)) as command, \
              patch.object(launcher, 'urlopen', return_value=response) as health, \
+             patch.object(launcher, 'latest_recorded_url', return_value='http://localhost:3000/d/osprey-recorded?var-session=test&from=1&to=2'), \
              patch.object(launcher, 'check_port') as port, \
              patch.object(launcher.subprocess, 'Popen') as receiver:
             controller.start_services('recorded')
@@ -35,7 +37,8 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(health.call_args.args[0], 'http://127.0.0.1:3000/api/health')
             port.assert_not_called()
             receiver.assert_not_called()
-        self.assertIn(('dashboard', 'recorded'), list(controller.events.queue))
+        self.assertIn(('dashboard_url', 'http://localhost:3000/d/osprey-recorded?var-session=test&from=1&to=2'),
+                      list(controller.events.queue))
 
     def test_failed_services_do_not_open_dashboard(self):
         controller = launcher.SessionController(ROOT)
@@ -48,7 +51,54 @@ class LauncherTests(unittest.TestCase):
             health.assert_not_called()
         events = list(controller.events.queue)
         self.assertTrue(any(kind == 'error' for kind, value in events))
-        self.assertFalse(any(kind == 'dashboard' for kind, value in events))
+        self.assertFalse(any(kind == 'dashboard_url' for kind, value in events))
+
+    def test_recorded_dashboard_during_capture_does_not_block_or_change_capture(self):
+        controller = launcher.SessionController(ROOT)
+        controller.active = True
+        receiver = controller.process = object()
+        capture_worker = controller.worker = object()
+        waiting, release = threading.Event(), threading.Event()
+        def resolve(root):
+            waiting.set()
+            release.wait(3)
+            return 'http://localhost:3000/d/osprey-recorded?var-session=old&from=1&to=2'
+        with patch.object(launcher, 'latest_recorded_url', side_effect=resolve), \
+             patch.object(launcher, 'check_port') as port, \
+             patch.object(launcher, 'command') as command:
+            try:
+                controller.open_dashboard('recorded')
+                self.assertTrue(waiting.wait(1))
+                self.assertTrue(controller.dashboard_worker.is_alive())
+                self.assertTrue(controller.active)
+                self.assertIs(controller.process, receiver)
+                self.assertIs(controller.worker, capture_worker)
+                self.assertFalse(controller.cancel.is_set())
+                port.assert_not_called()
+                command.assert_not_called()
+            finally:
+                release.set()
+                controller.dashboard_worker.join(3)
+        self.assertIn(('dashboard_url', 'http://localhost:3000/d/osprey-recorded?var-session=old&from=1&to=2'),
+                      list(controller.events.queue))
+
+    def test_recorded_query_failure_warns_and_keeps_catalog_accessible(self):
+        controller = launcher.SessionController(ROOT)
+        with patch.object(launcher, 'latest_recorded_url', side_effect=OSError('connection unavailable')):
+            controller.open_dashboard('recorded')
+            controller.dashboard_worker.join(3)
+        events = list(controller.events.queue)
+        self.assertTrue(any(kind == 'warning' and 'Saved runs' in value for kind, value in events))
+        self.assertIn(('dashboard_url', launcher.RECORDED_DASHBOARD), events)
+        self.assertFalse(any(kind in ('error', 'state') for kind, value in events))
+
+    def test_live_dashboard_link_does_not_query_recorded_runs(self):
+        controller = launcher.SessionController(ROOT)
+        with patch.object(launcher, 'latest_recorded_url') as query:
+            controller.open_dashboard('live')
+            controller.dashboard_worker.join(3)
+            query.assert_not_called()
+        self.assertIn(('dashboard_url', launcher.LIVE_DASHBOARD), list(controller.events.queue))
 
     def test_names_use_eastern_time_and_normalize_fields(self):
         winter = datetime(2026, 12, 1, 17, 30, tzinfo=timezone.utc)

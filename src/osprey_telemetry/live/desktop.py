@@ -209,7 +209,7 @@ def main(root=None):
     def open_dashboard(dashboard):
         if controller.active:
             # During capture the services are already running; leave the receiver alone.
-            webbrowser.open('http://localhost:3000/d/' + ('osprey-can3' if dashboard == 'live' else 'osprey-recorded'))
+            controller.open_dashboard(dashboard)
         else:
             open_services(dashboard)
 
@@ -330,12 +330,16 @@ def main(root=None):
                 elif kind == 'error':
                     show_error(value)
                     append_log('ERROR: ' + value)
+                elif kind == 'warning':
+                    status_label.configure(foreground='#b45309')
+                    status.set(value)
+                    append_log('WARNING: ' + value)
                 elif kind == 'docker':
                     docker_status.set('Docker: ' + value.lower())
                 elif kind == 'services':
                     service_status.set(value)
-                elif kind == 'dashboard':
-                    webbrowser.open('http://localhost:3000/d/' + ('osprey-can3' if value == 'live' else 'osprey-recorded'))
+                elif kind == 'dashboard_url':
+                    webbrowser.open(value)
                 elif kind == 'port':
                     port_status.set('Port: ' + value.lower())
                 elif kind == 'session':
