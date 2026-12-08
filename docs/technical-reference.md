@@ -224,7 +224,7 @@ requires the suspension geometry/motion ratio.
 - **Suspension:** fixed mm suffix with two decimals, avoiding automatic unit-prefix changes.
 - **Oil:** pressure and temperature share one graph, psi on the left and °F on the right.
 - **Thresholds:** RPM red at 9,000 and above, assuming raw counts equal RPM; oil
-  temperature yellow below 20°F, green from 20 to below 100°F, red at 100°F and above.
+  temperature yellow below 20°F, green from 20 to below 212°F, red at 212°F and above.
 - **G forces:** signed raw /100; displayed graph range 0–3 G. Values outside that
   display range remain stored.
 

@@ -2,7 +2,7 @@
   "uid": "osprey-can3",
   "title": "Osprey Racing - CAN3",
   "schemaVersion": 39,
-  "version": 18,
+  "version": 19,
   "editable": true,
   "tags": [
     "osprey-racing",
@@ -202,7 +202,7 @@
     {
       "id": 6,
       "title": "Oil Pressure & Temperature \u00b7 provisional scaling",
-      "description": "Oil pressure: signed raw /10 in psi, left axis. Oil temperature: signed raw /10 in \u00b0F, right axis. Both conversions are provisional. Original raw readings remain stored. Oil temperature thresholds in \u00b0F: yellow below 20, green from 20 to below 100, red at 100 and above.",
+      "description": "Oil pressure: signed raw /10 in psi, left axis. Oil temperature: signed raw /10 in \u00b0F, right axis. Both conversions are provisional. Original raw readings remain stored. Oil temperature thresholds in \u00b0F: yellow below 20, green from 20 to below 212, red at 212 and above.",
       "type": "timeseries",
       "datasource": {
         "type": "influxdb",
@@ -257,7 +257,7 @@
               },
               {
                 "color": "red",
-                "value": 100
+                "value": 212
               }
             ]
           }
@@ -349,7 +349,7 @@
                     },
                     {
                       "color": "red",
-                      "value": 100
+                      "value": 212
                     }
                   ]
                 }
@@ -1896,7 +1896,7 @@
                     },
                     {
                       "color": "red",
-                      "value": 100
+                      "value": 212
                     }
                   ]
                 }
