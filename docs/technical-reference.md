@@ -216,7 +216,8 @@ requires the suspension geometry/motion ratio.
 - **CAN3:** only USB receiver/Simulation selection; 1-second refresh. Latest cards
   require a point received within five seconds. Firmware sample rate and browser
   refresh rate are separate.
-- **Recorded Runs:** saved USB session catalog for the past 365 days; no Input
+- **Recorded Runs:** USB and simulation session catalog for the past 365 days,
+  with an Origin column distinguishing generated data; no Input
   selector or automatic refresh. Click a session to set its actual time range.
   Last-value cards use the selected historical window, not the last five seconds.
   An active session can appear in the catalog; refresh to update its end time.

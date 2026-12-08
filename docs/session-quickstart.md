@@ -149,13 +149,32 @@ docker compose stop
 Open http://localhost:3000/d/osprey-recorded and refresh the page if needed.
 Click a session name in **Saved runs** to load its complete recorded time range.
 Drag on a graph to zoom; last-reading cards follow the selected interval.
-Recorded Runs reviews real USB sessions and does not automatically refresh.
+Recorded Runs reviews USB sessions and simulated runs and does not automatically
+refresh. The catalog's **Origin** column identifies simulations.
 Changing its Run dropdown alone does not reset the time picker; use the catalog
 link to load the run's bounds. The catalog covers the past 365 days, which is a
 viewing filter, not an automatic deletion policy.
 
 Current dashboard factors and thresholds also apply to historical raw readings.
 Some factors remain provisional; rear suspension calibration is still pending.
+
+To create a two-minute demonstration lap with all 27 channels at 10 Hz, start
+the services and run:
+
+```sh
+python scripts/simulate-lap.py --upload
+```
+
+Open the Recorded Runs link printed by the script. The session name contains
+`simulation-lap`; **Origin** is **Simulation**. At 40–46 seconds, RPM holds at
+9,500 to exercise the 9,000 red threshold. Oil temperature exceeds 212°F around
+the latter part of the lap. Acceleration, braking, corners and suspension bumps
+provide other graph patterns to inspect. These are generated examples, not
+calibration data or recommended operating limits. Threshold colors do not send
+notifications unless Grafana alert rules are configured separately.
+
+The script retains a replay-compatible JSONL in `data/recordings/` and does not
+copy simulations to Drive. Omit `--upload` to generate only the local file.
 
 ## 5. Review a teammate's recording
 
