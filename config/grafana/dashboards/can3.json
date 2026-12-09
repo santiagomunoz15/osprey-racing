@@ -2,7 +2,7 @@
   "uid": "osprey-can3",
   "title": "Osprey Racing - CAN3",
   "schemaVersion": 39,
-  "version": 22,
+  "version": 23,
   "editable": true,
   "tags": [
     "osprey-racing",
@@ -47,13 +47,398 @@
       }
     },
     {
+      "id": 1100,
+      "type": "stat",
+      "title": "RPM \u00b7 high limit 9,000 \u00b7 ${source:text}",
+      "description": "Current selected input; updates with the dashboard. A reading is current for 2 seconds. No data means no reading in the last 5 minutes; stale readings are hidden instead of appearing normal. RPM uses raw counts, assuming 1 count = 1 RPM; scaling is pending.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"internal/debug\"\n\nalertNow = now()\nobserved = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5m, from: alertNow), stop: alertNow)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"8\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> last()\n  |> map(fn: (r) => ({_time: r._time, value: float(v: r._value) * 1.0, seen: true}))\nlatest = union(tables: [observed, array.from(rows: [{_time: time(v: 0), value: 0.0, seen: false}])])\n  |> group()\n  |> sort(columns: [\"_time\"], desc: true)\n  |> limit(n: 1)\n  |> findRecord(fn: (key) => true, idx: 0)\nfresh = latest.seen and int(v: alertNow) - int(v: latest._time) <= 2000000000\nstatus = if not latest.seen then \"No data\" else if not fresh then \"Stale\" else if latest.value >= 9000.0 then \"Above limit\" else \"Below high limit\"\narray.from(rows: [{_time: alertNow, _value: if fresh then latest.value else debug.null(type: \"float\"), status: status}])\n  |> group(columns: [\"status\"])\n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "displayName": "${__field.labels.status}",
+          "noValue": "\u2014",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 9000
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "\u2014",
+                  "color": "yellow"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "none",
+        "colorMode": "background",
+        "textMode": "value_and_name",
+        "orientation": "horizontal",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 1101,
+      "type": "stat",
+      "title": "Coolant \u00b7 high limit 100\u00b0C \u00b7 ${source:text}",
+      "description": "Current selected input; updates with the dashboard. A reading is current for 2 seconds. No data means no reading in the last 5 minutes; stale readings are hidden instead of appearing normal. Coolant uses signed raw \u00f710 in \u00b0C.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 4,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"internal/debug\"\n\nalertNow = now()\nobserved = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5m, from: alertNow), stop: alertNow)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"5\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> last()\n  |> map(fn: (r) => ({_time: r._time, value: float(v: r._value) * 0.1, seen: true}))\nlatest = union(tables: [observed, array.from(rows: [{_time: time(v: 0), value: 0.0, seen: false}])])\n  |> group()\n  |> sort(columns: [\"_time\"], desc: true)\n  |> limit(n: 1)\n  |> findRecord(fn: (key) => true, idx: 0)\nfresh = latest.seen and int(v: alertNow) - int(v: latest._time) <= 2000000000\nstatus = if not latest.seen then \"No data\" else if not fresh then \"Stale\" else if latest.value >= 100.0 then \"Above limit\" else \"Below high limit\"\narray.from(rows: [{_time: alertNow, _value: if fresh then latest.value else debug.null(type: \"float\"), status: status}])\n  |> group(columns: [\"status\"])\n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "displayName": "${__field.labels.status}",
+          "noValue": "\u2014",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 100
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "\u2014",
+                  "color": "yellow"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "none",
+        "colorMode": "background",
+        "textMode": "value_and_name",
+        "orientation": "horizontal",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 1102,
+      "type": "stat",
+      "title": "Oil temperature \u00b7 high limit 212\u00b0F \u00b7 ${source:text}",
+      "description": "Current selected input; updates with the dashboard. A reading is current for 2 seconds. No data means no reading in the last 5 minutes; stale readings are hidden instead of appearing normal. Oil uses provisional signed raw \u00f710 in \u00b0F.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 4,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"internal/debug\"\n\nalertNow = now()\nobserved = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5m, from: alertNow), stop: alertNow)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.can_id == \"7\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> last()\n  |> map(fn: (r) => ({_time: r._time, value: float(v: r._value) * 0.1, seen: true}))\nlatest = union(tables: [observed, array.from(rows: [{_time: time(v: 0), value: 0.0, seen: false}])])\n  |> group()\n  |> sort(columns: [\"_time\"], desc: true)\n  |> limit(n: 1)\n  |> findRecord(fn: (key) => true, idx: 0)\nfresh = latest.seen and int(v: alertNow) - int(v: latest._time) <= 2000000000\nstatus = if not latest.seen then \"No data\" else if not fresh then \"Stale\" else if latest.value >= 212.0 then \"Above limit\" else \"Below high limit\"\narray.from(rows: [{_time: alertNow, _value: if fresh then latest.value else debug.null(type: \"float\"), status: status}])\n  |> group(columns: [\"status\"])\n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "fahrenheit",
+          "decimals": 1,
+          "displayName": "${__field.labels.status}",
+          "noValue": "\u2014",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 212
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "\u2014",
+                  "color": "yellow"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "none",
+        "colorMode": "background",
+        "textMode": "value_and_name",
+        "orientation": "horizontal",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 1103,
+      "type": "table",
+      "title": "Threshold breaches \u00b7 last 60s \u00b7 ${source:text}",
+      "description": "High readings remain here for 60 seconds, including brief spikes that have already returned below the limit. One peak per channel per second; the time is the start of that second. Empty means no high readings were returned; check the status cards for reception.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 16,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"date\"\n\nalertNow = now()\nsamples = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 60s, from: alertNow), stop: alertNow)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == \"${source}\" and r._field == \"signed_be\" and (r.can_id == \"8\" or r.can_id == \"5\" or r.can_id == \"7\"))\n// Inspect every raw sample before reducing the displayed rows, retaining brief peaks.\nbreaches = samples\n  |> map(fn: (r) => ({r with _value: if r.can_id == \"8\" then float(v: r._value) else float(v: r._value) / 10.0}))\n  |> filter(fn: (r) => if r.can_id == \"8\" then r._value >= 9000.0 else if r.can_id == \"5\" then r._value >= 100.0 else r._value >= 212.0)\n  |> group(columns: [\"can_id\"])\n  |> aggregateWindow(every: 1s, fn: max, createEmpty: false, timeSrc: \"_start\")\n  |> map(fn: (r) => ({Time: r._time, Channel: if r.can_id == \"8\" then \"RPM (raw)\" else if r.can_id == \"5\" then \"Coolant temperature\" else \"Oil temperature (provisional)\", Peak: r._value, Limit: if r.can_id == \"8\" then 9000.0 else if r.can_id == \"5\" then 100.0 else 212.0, Unit: if r.can_id == \"8\" then \"RPM assumed\" else if r.can_id == \"5\" then \"\u00b0C\" else \"\u00b0F\"}))\n  |> group()\n  |> sort(columns: [\"Time\"], desc: true)\n  |> keep(columns: [\"Time\", \"Channel\", \"Peak\", \"Limit\", \"Unit\"])\nbreaches\n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsLocal"
+              },
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Channel"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 240
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Peak"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Time",
+            "desc": true
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {
+              "Time": 0,
+              "Channel": 1,
+              "Peak": 2,
+              "Limit": 3,
+              "Unit": 4
+            },
+            "renameByName": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": 1104,
+      "type": "alertlist",
+      "title": "Live receiver alerts \u00b7 USB receiver",
+      "description": "Grafana evaluates the real USB receiver every 10 seconds, checking the highest value in the last 10 seconds while reception is current. These rules always monitor USB receiver data, including while Simulation is selected above. No data and errors are shown separately from high readings.",
+      "gridPos": {
+        "x": 16,
+        "y": 8,
+        "w": 8,
+        "h": 6
+      },
+      "options": {
+        "viewMode": "list",
+        "groupMode": "custom",
+        "groupBy": [
+          "alertname"
+        ],
+        "maxItems": 10,
+        "sortOrder": 3,
+        "dashboardAlerts": false,
+        "alertName": "",
+        "alertInstanceLabelFilter": "{telemetry=\"can3\",source=\"usb\"}",
+        "stateFilter": {
+          "firing": true,
+          "pending": true,
+          "noData": true,
+          "normal": true,
+          "error": true
+        },
+        "showInstances": true
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
       "id": 2,
       "type": "row",
       "title": "Engine and power",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 9,
+        "y": 19,
         "w": 24,
         "h": 1
       }
@@ -69,7 +454,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 10,
+        "y": 20,
         "w": 8,
         "h": 7
       },
@@ -116,7 +501,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 10,
+        "y": 20,
         "w": 8,
         "h": 7
       },
@@ -163,7 +548,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 10,
+        "y": 20,
         "w": 8,
         "h": 7
       },
@@ -230,7 +615,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 17,
+        "y": 27,
         "w": 16,
         "h": 7
       },
@@ -410,7 +795,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 17,
+        "y": 27,
         "w": 8,
         "h": 7
       },
@@ -473,7 +858,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 24,
+        "y": 34,
         "w": 24,
         "h": 1
       }
@@ -489,7 +874,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 25,
+        "y": 35,
         "w": 8,
         "h": 7
       },
@@ -536,7 +921,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 25,
+        "y": 35,
         "w": 8,
         "h": 7
       },
@@ -583,7 +968,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 25,
+        "y": 35,
         "w": 8,
         "h": 7
       },
@@ -642,7 +1027,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 32,
+        "y": 42,
         "w": 8,
         "h": 7
       },
@@ -689,7 +1074,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 32,
+        "y": 42,
         "w": 8,
         "h": 7
       },
@@ -736,7 +1121,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 32,
+        "y": 42,
         "w": 8,
         "h": 7
       },
@@ -781,7 +1166,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 39,
+        "y": 49,
         "w": 24,
         "h": 1
       }
@@ -797,7 +1182,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 40,
+        "y": 50,
         "w": 8,
         "h": 7
       },
@@ -844,7 +1229,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 40,
+        "y": 50,
         "w": 8,
         "h": 7
       },
@@ -891,7 +1276,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 40,
+        "y": 50,
         "w": 8,
         "h": 7
       },
@@ -934,7 +1319,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 47,
+        "y": 57,
         "w": 24,
         "h": 1
       }
@@ -950,7 +1335,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 48,
+        "y": 58,
         "w": 8,
         "h": 7
       },
@@ -999,7 +1384,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 48,
+        "y": 58,
         "w": 8,
         "h": 7
       },
@@ -1048,7 +1433,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 48,
+        "y": 58,
         "w": 8,
         "h": 7
       },
@@ -1097,7 +1482,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 55,
+        "y": 65,
         "w": 8,
         "h": 7
       },
@@ -1140,7 +1525,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 62,
+        "y": 72,
         "w": 24,
         "h": 1
       }
@@ -1156,7 +1541,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 63,
+        "y": 73,
         "w": 8,
         "h": 7
       },
@@ -1207,7 +1592,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 63,
+        "y": 73,
         "w": 8,
         "h": 7
       },
@@ -1258,7 +1643,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 63,
+        "y": 73,
         "w": 8,
         "h": 7
       },
@@ -1309,7 +1694,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 70,
+        "y": 80,
         "w": 8,
         "h": 7
       },
@@ -1356,7 +1741,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 77,
+        "y": 87,
         "w": 24,
         "h": 1
       }
@@ -1372,7 +1757,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 78,
+        "y": 88,
         "w": 8,
         "h": 7
       },
@@ -1423,7 +1808,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 78,
+        "y": 88,
         "w": 8,
         "h": 7
       },
@@ -1474,7 +1859,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 78,
+        "y": 88,
         "w": 8,
         "h": 7
       },
@@ -1525,7 +1910,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 85,
+        "y": 95,
         "w": 8,
         "h": 7
       },
@@ -1575,7 +1960,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 14,
         "w": 24,
         "h": 5
       },

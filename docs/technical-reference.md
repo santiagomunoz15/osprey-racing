@@ -144,7 +144,11 @@ entries document factors, units, evidence and status. The actual Grafana queries
 and styling are in [can3.json](../config/grafana/dashboards/can3.json) and
 [recorded-runs.json](../config/grafana/dashboards/recorded-runs.json). Editing the
 channel metadata alone does not update those provisioned dashboard queries;
-keep all three consistent when changing a factor.
+keep all three consistent when changing a factor. The recorded-run summary and
+live alert cards/breach queries also contain conversions. For monitored channels,
+update the native rules in
+[live-thresholds.json](../config/grafana/provisioning/alerting/live-thresholds.json)
+to match the displayed units and limits.
 
 All listed channels were verified as received during earlier channel checks;
 that does not establish sensor calibration or complete wireless validation.
@@ -241,9 +245,51 @@ requires the suspension geometry/motion ratio.
 - **G forces:** signed raw /100; displayed graph range 0–3 G. Values outside that
   display range remain stored.
 
-Threshold colors are visualization settings; notifications require separate
-Grafana alert rules. InfluxDB is the telemetry database. The current workflow
-does not use CSV import/export, PostgreSQL or Prometheus.
+Threshold colors apply to live and recorded plots. Live USB telemetry also
+feeds the alerting rules below. InfluxDB is the telemetry database. The current
+workflow does not use CSV import/export, PostgreSQL or Prometheus.
+
+### Live alerting
+
+CAN3 adds three high-limit cards, **Threshold breaches · last 60s**, and
+**Live receiver alerts · USB receiver**. The limits are RPM ≥9,000 raw counts
+(assuming counts equal RPM), coolant ≥100°C, and oil temperature ≥212°F.
+The lower oil-temperature threshold of 20°F remains a yellow graph color and
+does not have a native alert rule. These values are configured review thresholds,
+not independently validated engine operating limits.
+
+The cards and breach table follow the dashboard's Input selector and refresh
+once per second. Cards require a latest sample no more than two seconds old;
+stale or missing readings show amber status. The breach table examines received
+raw samples before grouping them into one-second intervals, retaining each
+channel's highest above-limit value per interval for 60 seconds. It records
+breach intervals, rather than distinct rising-edge events.
+
+Three provisioned native Grafana rules always monitor **USB receiver** data.
+They evaluate every 10 seconds with a zero-second pending period. Each checks
+the maximum for each fresh USB device/session over the last 10 seconds and
+requires the channel's latest reading to be no more than two seconds old. This
+can catch a brief received peak that returned to normal before evaluation. Missing/stale
+telemetry yields **No Data**, and query failures yield **Error**; neither is
+reported as a normal fresh reading. No-data or error states can remain visible
+after capture stops. Older recordings and simulation data do not trigger these
+USB rules. Selecting Simulation affects the dashboard cards and breach table
+only.
+
+The native interval is separate from the dashboard's one-second redraw and
+the firmware's up-to-10-Hz-per-channel forwarding. Those stages and radio losses
+mean this workflow cannot guarantee detection or an alarm for every CAN frame
+or physical sensor transient. The system observes the readings that reach
+InfluxDB.
+
+Rules are provisioned from
+[live-thresholds.json](../config/grafana/provisioning/alerting/live-thresholds.json).
+Their per-rule notification setting uses the empty receiver and an all-day mute
+interval so alerts remain on screen without external messages. Provisioning
+does not overwrite global notification policies or existing manually created
+rules. After updating this file, use `docker compose restart grafana` to load
+the rules; dashboard-file changes reload automatically. External email or chat
+notifications require a separately configured contact point and routing change.
 
 ## Simulated lap
 
@@ -258,7 +304,9 @@ The scenario holds 9,500 RPM at 40–46 seconds and oil above 212°F during the 
 part of the lap, alongside acceleration, braking, corners and suspension bumps.
 Its current coolant profile remains below 100°C. These values exercise graph
 behavior; they are not car measurements, a calibrated vehicle model or proposed
-operating limits. The generator inverts the current display factors. RPM, fuel
+operating limits. These backdated recordings support historical review and do
+not provide current live data or trigger native USB alerts. The generator
+inverts the current display factors. RPM, fuel
 level and yaw use illustrative raw counts where real scaling is unresolved.
 Generated files are flushed and synced at completion, unlike the per-message
 sync used for hardware capture.
@@ -297,7 +345,9 @@ points against recorded points.
 Grafana dashboards and datasources are provisioned from `config/grafana/` through
 Docker mounts. Keep intentional dashboard edits in the repository files so they
 transfer to other computers. Both dashboards should receive matching conversion,
-color and threshold changes. Refresh the browser after provisioning reloads;
+color and threshold changes, including the complete-run summary and live
+alert queries. Keep native alert-rule conversions and conditions aligned with
+the corresponding graph and card. Refresh the browser after provisioning reloads;
 `docker compose restart grafana` forces the service to reload the files when
 needed. The hidden session variable's friendly-name mapping is explicit in its
 queries. Graph changes affect live and historical views of the same raw data.

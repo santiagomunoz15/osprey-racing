@@ -1,0 +1,309 @@
+{
+  "apiVersion": 1,
+  "groups": [
+    {
+      "orgId": 1,
+      "name": "CAN3 live thresholds",
+      "folder": "Osprey Racing",
+      "interval": "10s",
+      "rules": [
+        {
+          "uid": "osprey-live-rpm-high",
+          "title": "Engine speed ≥ 9000 RPM",
+          "condition": "C",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 10,
+                "to": 0
+              },
+              "datasourceUid": "osprey_usb",
+              "model": {
+                "datasource": {
+                  "type": "influxdb",
+                  "uid": "osprey_usb"
+                },
+                "query": "import \"date\"\n\n// Live USB/radio receiver data only. Historical replay and simulation do not fire this rule.\n// Retain the highest received sample across the evaluation interval to catch brief peaks.\nevaluationTime = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 10s, from: evaluationTime), stop: evaluationTime)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == \"usb\" and r.can_id == \"8\" and r._field == \"signed_be\")\n  |> group(columns: [\"device\", \"session\"])\n  |> reduce(identity: {latest: time(v: 0), peak: -32768.0}, fn: (r, accumulator) => ({\n      latest: if r._time > accumulator.latest then r._time else accumulator.latest,\n      peak: if float(v: r._value) * 1.0 > accumulator.peak then float(v: r._value) * 1.0 else accumulator.peak\n  }))\n  // A stopped or disconnected channel must not keep an old high sample firing.\n  |> filter(fn: (r) => int(v: evaluationTime) - int(v: r.latest) <= 2000000000)\n  |> map(fn: (r) => ({_time: r.latest, _value: r.peak, device: r.device, session: r.session}))\nrecent |> yield(name: \"recent_peak\")",
+                "intervalMs": 1000,
+                "maxDataPoints": 1000,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "expression": "A",
+                "reducer": "last",
+                "type": "reduce",
+                "settings": {
+                  "mode": "dropNN"
+                },
+                "intervalMs": 1000,
+                "maxDataPoints": 1000,
+                "refId": "B"
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "expression": "$B >= 9000",
+                "type": "math",
+                "intervalMs": 1000,
+                "maxDataPoints": 1000,
+                "refId": "C"
+              }
+            }
+          ],
+          "dashboardUid": "osprey-can3",
+          "panelId": 8,
+          "noDataState": "NoData",
+          "execErrState": "Error",
+          "for": "0s",
+          "keepFiringFor": "0s",
+          "annotations": {
+            "__dashboardUid__": "osprey-can3",
+            "__panelId__": "8",
+            "summary": "{{ if $values.B }}Engine speed reached or exceeded 9000 RPM{{ else }}Engine speed telemetry unavailable{{ end }}",
+            "description": "{{ if $values.B }}Highest received value over the last 10 seconds: {{ printf \"%.1f\" $values.B.Value }} RPM. Threshold: 9000 RPM. Latest sample must be no older than 2 seconds. Only live USB/radio receiver data is evaluated.{{ else }}No fresh live USB/radio value is available for evaluation. The latest sample must be no older than 2 seconds. Check channel reception and the alert rule health.{{ end }}"
+          },
+          "labels": {
+            "telemetry": "can3",
+            "source": "usb",
+            "severity": "critical",
+            "channel": "engine_speed"
+          },
+          "isPaused": false,
+          "notification_settings": {
+            "receiver": "empty",
+            "mute_time_intervals": [
+              "CAN3 on-screen only"
+            ]
+          },
+          "missing_series_evals_to_resolve": 1
+        },
+        {
+          "uid": "osprey-live-coolant-high",
+          "title": "Coolant temperature ≥ 100 °C",
+          "condition": "C",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 10,
+                "to": 0
+              },
+              "datasourceUid": "osprey_usb",
+              "model": {
+                "datasource": {
+                  "type": "influxdb",
+                  "uid": "osprey_usb"
+                },
+                "query": "import \"date\"\n\n// Live USB/radio receiver data only. Historical replay and simulation do not fire this rule.\n// Retain the highest received sample across the evaluation interval to catch brief peaks.\nevaluationTime = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 10s, from: evaluationTime), stop: evaluationTime)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == \"usb\" and r.can_id == \"5\" and r._field == \"signed_be\")\n  |> group(columns: [\"device\", \"session\"])\n  |> reduce(identity: {latest: time(v: 0), peak: -32768.0}, fn: (r, accumulator) => ({\n      latest: if r._time > accumulator.latest then r._time else accumulator.latest,\n      peak: if float(v: r._value) * 0.1 > accumulator.peak then float(v: r._value) * 0.1 else accumulator.peak\n  }))\n  // A stopped or disconnected channel must not keep an old high sample firing.\n  |> filter(fn: (r) => int(v: evaluationTime) - int(v: r.latest) <= 2000000000)\n  |> map(fn: (r) => ({_time: r.latest, _value: r.peak, device: r.device, session: r.session}))\nrecent |> yield(name: \"recent_peak\")",
+                "intervalMs": 1000,
+                "maxDataPoints": 1000,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "expression": "A",
+                "reducer": "last",
+                "type": "reduce",
+                "settings": {
+                  "mode": "dropNN"
+                },
+                "intervalMs": 1000,
+                "maxDataPoints": 1000,
+                "refId": "B"
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "expression": "$B >= 100",
+                "type": "math",
+                "intervalMs": 1000,
+                "maxDataPoints": 1000,
+                "refId": "C"
+              }
+            }
+          ],
+          "dashboardUid": "osprey-can3",
+          "panelId": 5,
+          "noDataState": "NoData",
+          "execErrState": "Error",
+          "for": "0s",
+          "keepFiringFor": "0s",
+          "annotations": {
+            "__dashboardUid__": "osprey-can3",
+            "__panelId__": "5",
+            "summary": "{{ if $values.B }}Coolant temperature reached or exceeded 100 °C{{ else }}Coolant temperature telemetry unavailable{{ end }}",
+            "description": "{{ if $values.B }}Highest received value over the last 10 seconds: {{ printf \"%.1f\" $values.B.Value }} °C. Threshold: 100 °C. Latest sample must be no older than 2 seconds. Only live USB/radio receiver data is evaluated.{{ else }}No fresh live USB/radio value is available for evaluation. The latest sample must be no older than 2 seconds. Check channel reception and the alert rule health.{{ end }}"
+          },
+          "labels": {
+            "telemetry": "can3",
+            "source": "usb",
+            "severity": "critical",
+            "channel": "coolant_temperature"
+          },
+          "isPaused": false,
+          "notification_settings": {
+            "receiver": "empty",
+            "mute_time_intervals": [
+              "CAN3 on-screen only"
+            ]
+          },
+          "missing_series_evals_to_resolve": 1
+        },
+        {
+          "uid": "osprey-live-oil-high",
+          "title": "Oil temperature ≥ 212 °F",
+          "condition": "C",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 10,
+                "to": 0
+              },
+              "datasourceUid": "osprey_usb",
+              "model": {
+                "datasource": {
+                  "type": "influxdb",
+                  "uid": "osprey_usb"
+                },
+                "query": "import \"date\"\n\n// Live USB/radio receiver data only. Historical replay and simulation do not fire this rule.\n// Retain the highest received sample across the evaluation interval to catch brief peaks.\nevaluationTime = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 10s, from: evaluationTime), stop: evaluationTime)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == \"usb\" and r.can_id == \"7\" and r._field == \"signed_be\")\n  |> group(columns: [\"device\", \"session\"])\n  |> reduce(identity: {latest: time(v: 0), peak: -32768.0}, fn: (r, accumulator) => ({\n      latest: if r._time > accumulator.latest then r._time else accumulator.latest,\n      peak: if float(v: r._value) * 0.1 > accumulator.peak then float(v: r._value) * 0.1 else accumulator.peak\n  }))\n  // A stopped or disconnected channel must not keep an old high sample firing.\n  |> filter(fn: (r) => int(v: evaluationTime) - int(v: r.latest) <= 2000000000)\n  |> map(fn: (r) => ({_time: r.latest, _value: r.peak, device: r.device, session: r.session}))\nrecent |> yield(name: \"recent_peak\")",
+                "intervalMs": 1000,
+                "maxDataPoints": 1000,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "expression": "A",
+                "reducer": "last",
+                "type": "reduce",
+                "settings": {
+                  "mode": "dropNN"
+                },
+                "intervalMs": 1000,
+                "maxDataPoints": 1000,
+                "refId": "B"
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "expression": "$B >= 212",
+                "type": "math",
+                "intervalMs": 1000,
+                "maxDataPoints": 1000,
+                "refId": "C"
+              }
+            }
+          ],
+          "dashboardUid": "osprey-can3",
+          "panelId": 6,
+          "noDataState": "NoData",
+          "execErrState": "Error",
+          "for": "0s",
+          "keepFiringFor": "0s",
+          "annotations": {
+            "__dashboardUid__": "osprey-can3",
+            "__panelId__": "6",
+            "summary": "{{ if $values.B }}Oil temperature reached or exceeded 212 °F{{ else }}Oil temperature telemetry unavailable{{ end }}",
+            "description": "{{ if $values.B }}Highest received value over the last 10 seconds: {{ printf \"%.1f\" $values.B.Value }} °F. Threshold: 212 °F. Latest sample must be no older than 2 seconds. Only live USB/radio receiver data is evaluated.{{ else }}No fresh live USB/radio value is available for evaluation. The latest sample must be no older than 2 seconds. Check channel reception and the alert rule health.{{ end }}"
+          },
+          "labels": {
+            "telemetry": "can3",
+            "source": "usb",
+            "severity": "critical",
+            "channel": "oil_temperature"
+          },
+          "isPaused": false,
+          "notification_settings": {
+            "receiver": "empty",
+            "mute_time_intervals": [
+              "CAN3 on-screen only"
+            ]
+          },
+          "missing_series_evals_to_resolve": 1
+        }
+      ]
+    }
+  ],
+  "muteTimes": [
+    {
+      "orgId": 1,
+      "name": "CAN3 on-screen only",
+      "time_intervals": [
+        {
+          "times": [
+            {
+              "start_time": "00:00",
+              "end_time": "24:00"
+            }
+          ],
+          "location": "UTC"
+        }
+      ]
+    }
+  ]
+}

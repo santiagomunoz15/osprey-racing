@@ -36,7 +36,7 @@ and the sensor's own sampling rate are separate. Recorded Runs also summarizes
 all 27 channels with Min, Average, Max, units, sample counts and calibration
 status. The summary covers the complete selected run even when a graph is zoomed.
 
-## Display thresholds and simulation
+## Thresholds, live alerts and simulation
 
 | Channel | Configured colors in live and recorded dashboards |
 | --- | --- |
@@ -44,9 +44,13 @@ status. The summary covers the complete selected run even when a graph is zoomed
 | Oil temperature | Yellow below 20°F; green from 20°F to below 212°F; red at 212°F and above. |
 | Engine speed | Green below 9,000; red at 9,000 and above, assuming one raw count equals one RPM. |
 
-These settings color graph lines and show threshold markers; notification alert
-rules are not configured. Several conversion factors remain provisional, and
-both rear suspension channels still require calibration.
+CAN3 shows three live high-limit cards, a last-60-seconds threshold-breach table
+and a Grafana alert-state panel. The cards and breach table follow the selected
+Input; the three native alert rules monitor **USB receiver** data only, every
+10 seconds with no pending delay. Stale or missing data is shown separately.
+Alerts are on screen; external notifications are muted. Several conversion
+factors remain provisional, and both rear suspension channels require calibration.
+See the [alert behavior](docs/technical-reference.md#live-alerting) before testing.
 
 For dashboard testing without the car, start the services and run
 `python scripts/simulate-lap.py --upload` in the project environment. It creates
@@ -72,10 +76,10 @@ analysis in Grafana.
 - `firmware/can3_stream/`: all-channel ESP32 streaming sketch.
 - `scripts/`: GUI, capture, replay, lap simulation, Drive-copy retry and credential setup.
 - `src/osprey_telemetry/live/`: receiver, recording, GUI operations, simulation and channel definitions.
-- `config/grafana/`: both dashboard definitions and datasource provisioning.
+- `config/grafana/`: both dashboards, datasource configuration and live alert provisioning.
 - `data/recordings/`: local JSONL recordings, excluded from Git.
 - `backups/`: local backups, excluded from Git.
-- `tests/`: receiver, recovery, GUI, simulation, run-link and dashboard-query checks.
+- `tests/`: receiver, recovery, GUI, simulation, run-link, summary and alert-query checks.
 
 The current runtime uses only InfluxDB and Grafana; CSV import/export is not part
 of the capture or analysis workflow.

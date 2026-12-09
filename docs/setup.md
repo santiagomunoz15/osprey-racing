@@ -92,6 +92,21 @@ http://127.0.0.1:8086. Grafana connects to it inside Docker using the configured
 token. No internet is required for capture once dependencies and Docker images
 are installed; Google Drive synchronization requires a connection.
 
+Dashboard JSON files reload through provisioning. After pulling the new alert
+configuration into an existing installation, restart Grafana once to load the
+native rules:
+
+```sh
+docker compose restart grafana
+```
+
+CAN3 then provides three high-limit cards, a recent-breach table and a
+**Live receiver alerts · USB receiver** panel. Native rules check USB telemetry
+every 10 seconds; external notifications are muted. See
+[Live alerting](technical-reference.md#live-alerting) for freshness and missing-data
+behavior. Existing manually configured rules and notification policies are not
+replaced by this provisioning.
+
 Database initialization only runs on a new volume. Editing `.env` afterward
 does not rotate passwords/tokens already stored in the databases. Docker volumes
 persist across restarts; `docker compose stop` is safe for ending services.
@@ -191,6 +206,8 @@ The JSONL stays in `data/recordings/`; generated laps are not automatically
 copied to Drive. Omit `--upload` to create only the local recording and follow
 the printed replay command when ready to load it. A historical simulated lap
 is reviewed in **Recorded Runs**, rather than as current data in live CAN3.
+It does not exercise current live alerting: the generated readings are historical
+and tagged as simulation, while the native alert rules monitor fresh USB data.
 
 For saved real or simulated runs, choose **Open run** in the Recorded Runs
 catalog to load the test's actual time range. The GUI's **Recorded runs** button

@@ -60,6 +60,27 @@ The local JSONL recording is written continuously. If shutdown reports buffered
 points, use the replay command below to recover them. Check Google Drive's sync
 status to confirm cloud upload after the completed recording is copied.
 
+## Watch live thresholds
+
+On **CAN3**, select **USB receiver** and check the high-limit cards for RPM,
+coolant and oil temperature. They turn red at 9,000 counts (assumed RPM), 100°C
+and 212°F respectively. Readings must be no more than two seconds old; stale or
+missing readings show an amber status. Dashboard refresh is once per second.
+
+**Threshold breaches · last 60s** retains the highest above-limit reading per
+channel per second, so a brief received peak can remain visible after its latest
+value returns to normal. Rows represent breach intervals, rather than a count of
+separate threshold crossings. **Live receiver alerts · USB receiver** shows the
+three native Grafana rules. Those evaluate every 10 seconds with no pending
+delay, using the maximum received in the last 10 seconds while requiring a fresh
+reading within two seconds. No-data and query-error states remain visible.
+
+These are on-screen alerts; external notifications are muted. Choosing
+**Simulation** changes the cards and breach table but never changes the native
+USB alert rules. Periodic checks and the firmware's up-to-10-Hz stream cannot
+guarantee an alarm for every sensor transient. See the
+[alert reference](technical-reference.md#live-alerting) for configuration details.
+
 ## Command-line alternative
 
 ### 1. Prepare the laptop and car
@@ -179,7 +200,8 @@ The GUI's **Recorded runs** button resolves the latest stored run each time.
 Current dashboard factors and thresholds also apply to historical raw readings.
 Coolant temperature uses °C and turns red at 100°C; oil uses °F and turns red at
 212°F. RPM turns red at 9,000 under the current assumption that one raw count
-equals one RPM. These are visual thresholds. See the
+equals one RPM. Recorded-run colors support review; live USB data additionally
+feeds the on-screen alert rules described above. See the
 [channel factors and threshold reference](technical-reference.md#dashboard-behavior)
 for the full settings. Some factors remain provisional; both rear suspension
 channels still need calibration.
@@ -196,8 +218,9 @@ Open the Recorded Runs link printed by the script. The session name contains
 9,500 to exercise the 9,000 red threshold. Oil temperature exceeds 212°F around
 the latter part of the lap. Acceleration, braking, corners and suspension bumps
 provide other graph patterns to inspect. These are generated examples, not
-calibration data or recommended operating limits. Threshold colors do not send
-notifications unless Grafana alert rules are configured separately.
+calibration data or recommended operating limits. The script backdates the
+recording for historical review; it does not create current live readings or
+trigger the USB alert rules.
 The current demo's coolant peaks at 94°C, so it stays below the new 100°C threshold.
 
 The script retains a replay-compatible JSONL in `data/recordings/` and does not
