@@ -195,7 +195,8 @@ requires the suspension geometry/motion ratio.
   refresh rate are separate: the stream can contain up to 10 updates per channel
   per second while Grafana redraws once per second.
 - **Recorded Runs:** USB and simulation session catalog for the past 365 days,
-  with an Origin column distinguishing generated data; no Input
+  with Origin and Duration columns distinguishing generated data and showing run
+  length; no Input
   selector or automatic refresh. Open run selects both a session and its actual
   first-to-last-sample time range. The session variable remains available to
   links but is hidden from the toolbar, preventing a session-only selection
@@ -208,6 +209,18 @@ requires the suspension geometry/motion ratio.
   An active session can appear in the catalog; refresh to update its end time.
   The end bound includes the final stored sample, accounting for Flux's exclusive
   range stop and the URL's millisecond precision.
+- **Run summary:** Recorded Runs shows Min, Average and Max for all 27 channels
+  across the complete selected session available in the past 365 days. It uses
+  raw stored frames independently of the time picker, graph zoom and graph
+  downsampling. Each channel frame contributes once; the average is sample
+  weighted, not time weighted. Storage aggregates run before display conversion
+  and metadata lookup. Battery uses unsigned values; calibrated channels use
+  signed values; pending RPM, fuel-level and yaw channels follow the encoding
+  selector. Units, frame counts, data availability and conversion/calibration
+  status accompany the results. Absent channels return null numeric values;
+  measured zeros remain valid readings. The summary updates when the dashboard
+  is refreshed, including samples received so far for an active session. It does
+  not mark a session completed or change the last-reading cards' selected window.
 - **Receive-rate legends:** every sensor graph shows `Channel · X Hz` below the
   plot; shared graphs show a separate rate for each channel. Rates count stored
   raw messages over five seconds, using one raw field per frame, so an unchanged

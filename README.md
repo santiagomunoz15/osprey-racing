@@ -27,12 +27,14 @@ uses 115200 baud; the firmware forwards up to 10 updates per channel per second.
 | Dashboard | Purpose |
 | --- | --- |
 | [CAN3](http://localhost:3000/d/osprey-can3) | Live USB receiver/Simulation inputs; refreshes every second. Radio reception uses USB receiver. |
-| [Recorded Runs](http://localhost:3000/d/osprey-recorded) | USB and simulated runs; Open run automatically loads the test's recorded dates. |
+| [Recorded Runs](http://localhost:3000/d/osprey-recorded) | USB and simulated runs; Open run loads the recorded dates and a complete-run Min/Average/Max summary. |
 
 The GUI's **Recorded runs** button opens the most recently started stored run
 at its actual start and end times. Each graph's bottom legend shows the received
 message rate averaged over five seconds. Browser refresh, received message rate
-and the sensor's own sampling rate are separate.
+and the sensor's own sampling rate are separate. Recorded Runs also summarizes
+all 27 channels with Min, Average, Max, units, sample counts and calibration
+status. The summary covers the complete selected run even when a graph is zoomed.
 
 ## Display thresholds and simulation
 

@@ -194,6 +194,9 @@ is reviewed in **Recorded Runs**, rather than as current data in live CAN3.
 
 For saved real or simulated runs, choose **Open run** in the Recorded Runs
 catalog to load the test's actual time range. The GUI's **Recorded runs** button
-opens the latest stored run with those bounds automatically.
+opens the latest stored run with those bounds automatically. Check **Run summary
+· full recorded run** for Min, Average and Max across all 27 channels. The
+demonstration contains 1,200 samples per channel; its RPM maximum should be 9,500
+and its oil-temperature maximum 218°F. Zooming a graph leaves this summary unchanged.
 
 Continue with [Daily operation](session-quickstart.md).

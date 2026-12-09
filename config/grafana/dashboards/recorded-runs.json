@@ -2,7 +2,7 @@
   "uid": "osprey-recorded",
   "title": "Osprey Racing \u2014 Recorded Runs",
   "schemaVersion": 39,
-  "version": 23,
+  "version": 24,
   "editable": true,
   "tags": [
     "osprey-racing",
@@ -75,7 +75,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 18,
+        "y": 34,
         "w": 24,
         "h": 1
       }
@@ -91,7 +91,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 19,
+        "y": 35,
         "w": 8,
         "h": 7
       },
@@ -138,7 +138,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 19,
+        "y": 35,
         "w": 8,
         "h": 7
       },
@@ -185,7 +185,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 19,
+        "y": 35,
         "w": 8,
         "h": 7
       },
@@ -252,7 +252,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 26,
+        "y": 42,
         "w": 16,
         "h": 7
       },
@@ -432,7 +432,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 26,
+        "y": 42,
         "w": 8,
         "h": 7
       },
@@ -495,7 +495,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 33,
+        "y": 49,
         "w": 24,
         "h": 1
       }
@@ -511,7 +511,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 34,
+        "y": 50,
         "w": 8,
         "h": 7
       },
@@ -558,7 +558,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 34,
+        "y": 50,
         "w": 8,
         "h": 7
       },
@@ -605,7 +605,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 34,
+        "y": 50,
         "w": 8,
         "h": 7
       },
@@ -664,7 +664,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 41,
+        "y": 57,
         "w": 8,
         "h": 7
       },
@@ -711,7 +711,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 41,
+        "y": 57,
         "w": 8,
         "h": 7
       },
@@ -758,7 +758,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 41,
+        "y": 57,
         "w": 8,
         "h": 7
       },
@@ -803,7 +803,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 48,
+        "y": 64,
         "w": 24,
         "h": 1
       }
@@ -819,7 +819,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 49,
+        "y": 65,
         "w": 8,
         "h": 7
       },
@@ -866,7 +866,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 49,
+        "y": 65,
         "w": 8,
         "h": 7
       },
@@ -913,7 +913,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 49,
+        "y": 65,
         "w": 8,
         "h": 7
       },
@@ -956,7 +956,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 56,
+        "y": 72,
         "w": 24,
         "h": 1
       }
@@ -972,7 +972,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 57,
+        "y": 73,
         "w": 8,
         "h": 7
       },
@@ -1021,7 +1021,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 57,
+        "y": 73,
         "w": 8,
         "h": 7
       },
@@ -1070,7 +1070,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 57,
+        "y": 73,
         "w": 8,
         "h": 7
       },
@@ -1119,7 +1119,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 64,
+        "y": 80,
         "w": 8,
         "h": 7
       },
@@ -1162,7 +1162,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 71,
+        "y": 87,
         "w": 24,
         "h": 1
       }
@@ -1178,7 +1178,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 72,
+        "y": 88,
         "w": 8,
         "h": 7
       },
@@ -1229,7 +1229,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 72,
+        "y": 88,
         "w": 8,
         "h": 7
       },
@@ -1280,7 +1280,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 72,
+        "y": 88,
         "w": 8,
         "h": 7
       },
@@ -1331,7 +1331,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 79,
+        "y": 95,
         "w": 8,
         "h": 7
       },
@@ -1378,7 +1378,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 86,
+        "y": 102,
         "w": 24,
         "h": 1
       }
@@ -1394,7 +1394,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 87,
+        "y": 103,
         "w": 8,
         "h": 7
       },
@@ -1445,7 +1445,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 87,
+        "y": 103,
         "w": 8,
         "h": 7
       },
@@ -1496,7 +1496,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 87,
+        "y": 103,
         "w": 8,
         "h": 7
       },
@@ -1547,7 +1547,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 94,
+        "y": 110,
         "w": 8,
         "h": 7
       },
@@ -1597,7 +1597,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 29,
         "w": 24,
         "h": 5
       },
@@ -2537,7 +2537,7 @@
       "targets": [
         {
           "refId": "Runs",
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r._field == \"signed_be\" and (r.source == \"usb\" or r.source == \"simulation\"))\n  |> group(columns: [\"session\", \"source\"])\n  |> reduce(identity: {start_ms: 0, end_ms: 0, samples: 0}, fn: (r, accumulator) => ({\n    start_ms: if accumulator.start_ms == 0 or int(v: r._time) / 1000000 < accumulator.start_ms then int(v: r._time) / 1000000 else accumulator.start_ms,\n    end_ms: if int(v: r._time) / 1000000 > accumulator.end_ms then int(v: r._time) / 1000000 else accumulator.end_ms,\n    samples: accumulator.samples + 1\n  }))\n  |> map(fn: (r) => ({r with end_ms: r.end_ms + 1}))\n  |> group()\n  |> sort(columns: [\"start_ms\"], desc: true)\n  |> map(fn: (r) => ({r with session: if r.session == \"can3-all-live-20261111\" then \"2026-11-11__17-11-50__shop__no-driver\" else r.session}))\n  |> map(fn: (r) => ({r with source: if r.source == \"simulation\" then \"Simulation\" else \"USB receiver\"}))\n  |> map(fn: (r) => ({r with open_run: \"Open run\"}))\n  |> keep(columns: [\"session\", \"source\", \"start_ms\", \"end_ms\", \"samples\", \"open_run\"])"
+          "query": "from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r._field == \"signed_be\" and (r.source == \"usb\" or r.source == \"simulation\"))\n  |> group(columns: [\"session\", \"source\"])\n  |> reduce(identity: {start_ms: 0, end_ms: 0, samples: 0}, fn: (r, accumulator) => ({\n    start_ms: if accumulator.start_ms == 0 or int(v: r._time) / 1000000 < accumulator.start_ms then int(v: r._time) / 1000000 else accumulator.start_ms,\n    end_ms: if int(v: r._time) / 1000000 > accumulator.end_ms then int(v: r._time) / 1000000 else accumulator.end_ms,\n    samples: accumulator.samples + 1\n  }))\n  |> map(fn: (r) => ({r with duration_s: float(v: r.end_ms - r.start_ms) / 1000.0, end_ms: r.end_ms + 1}))\n  |> group()\n  |> sort(columns: [\"start_ms\"], desc: true)\n  |> map(fn: (r) => ({r with session: if r.session == \"can3-all-live-20261111\" then \"2026-11-11__17-11-50__shop__no-driver\" else r.session}))\n  |> map(fn: (r) => ({r with source: if r.source == \"simulation\" then \"Simulation\" else \"USB receiver\"}))\n  |> map(fn: (r) => ({r with open_run: \"Open run\"}))\n  |> keep(columns: [\"session\", \"source\", \"start_ms\", \"end_ms\", \"samples\", \"duration_s\", \"open_run\"])"
         }
       ],
       "options": {
@@ -2652,6 +2652,26 @@
                 ]
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "duration_s"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Duration"
+              },
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
           }
         ]
       },
@@ -2665,8 +2685,226 @@
               "source": 1,
               "start_ms": 2,
               "end_ms": 3,
-              "samples": 4,
-              "open_run": 5
+              "samples": 5,
+              "open_run": 6,
+              "duration_s": 4
+            },
+            "excludeByName": {},
+            "renameByName": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": 2100,
+      "type": "table",
+      "title": "Run summary \u00b7 full recorded run \u00b7 ${session}",
+      "description": "Minimum, sample-weighted average, and maximum for every CAN3 channel across the complete selected run in the past 365 days. Graph zoom and the time picker do not change this table. Values use the same factors and signed/unsigned selection as the graphs; provisional conversions and channels with pending calibration remain labeled. Each valid CAN frame contributes once, including unchanged readings. Missing channels have no numeric result. If the session is still recording, this summarizes the samples received so far.",
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 24,
+        "h": 16
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "Summary",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"internal/debug\"\n\nchannelInfo = (id) =>\n  if id == \"1\" then {order: 0, channel: \"Battery Volts\", can_id_hex: \"0x001\", unit: \"V\", calibration: \"comparison-based\"}\n  else if id == \"2\" then {order: 1, channel: \"Front Brake\", can_id_hex: \"0x002\", unit: \"psi\", calibration: \"provisional\"}\n  else if id == \"3\" then {order: 2, channel: \"Rear Brake\", can_id_hex: \"0x003\", unit: \"psi\", calibration: \"provisional\"}\n  else if id == \"4\" then {order: 3, channel: \"Coolant Pressure\", can_id_hex: \"0x004\", unit: \"psi\", calibration: \"provisional\"}\n  else if id == \"5\" then {order: 4, channel: \"Coolant Temperature\", can_id_hex: \"0x005\", unit: \"\u00b0C\", calibration: \"comparison-based\"}\n  else if id == \"6\" then {order: 5, channel: \"Oil Pressure\", can_id_hex: \"0x006\", unit: \"psi\", calibration: \"provisional\"}\n  else if id == \"7\" then {order: 6, channel: \"Oil Temperature\", can_id_hex: \"0x007\", unit: \"\u00b0F\", calibration: \"provisional\"}\n  else if id == \"8\" then {order: 7, channel: \"RPM\", can_id_hex: \"0x008\", unit: \"raw counts\", calibration: \"scaling pending\"}\n  else if id == \"9\" then {order: 8, channel: \"Lambda\", can_id_hex: \"0x009\", unit: \"\u03bb\", calibration: \"provisional\"}\n  else if id == \"16\" then {order: 9, channel: \"Fuel Pressure\", can_id_hex: \"0x010\", unit: \"psi\", calibration: \"provisional\"}\n  else if id == \"17\" then {order: 10, channel: \"Fuel Level\", can_id_hex: \"0x011\", unit: \"raw counts\", calibration: \"scaling pending\"}\n  else if id == \"18\" then {order: 11, channel: \"G Force Lat\", can_id_hex: \"0x012\", unit: \"G\", calibration: \"comparison-based\"}\n  else if id == \"19\" then {order: 12, channel: \"G Force Long\", can_id_hex: \"0x013\", unit: \"G\", calibration: \"comparison-based\"}\n  else if id == \"20\" then {order: 13, channel: \"G Force Vert\", can_id_hex: \"0x014\", unit: \"G\", calibration: \"comparison-based\"}\n  else if id == \"21\" then {order: 14, channel: \"Gear\", can_id_hex: \"0x015\", unit: \"gear\", calibration: \"comparison-based\"}\n  else if id == \"22\" then {order: 15, channel: \"Steering Wheel Angle\", can_id_hex: \"0x016\", unit: \"\u00b0\", calibration: \"comparison-based\"}\n  else if id == \"23\" then {order: 16, channel: \"Steered Angle\", can_id_hex: \"0x017\", unit: \"\u00b0\", calibration: \"comparison-based\"}\n  else if id == \"24\" then {order: 17, channel: \"Sus Pos FL\", can_id_hex: \"0x018\", unit: \"mm\", calibration: \"comparison-based\"}\n  else if id == \"25\" then {order: 18, channel: \"Sus Pos FR\", can_id_hex: \"0x019\", unit: \"mm\", calibration: \"comparison-based\"}\n  else if id == \"32\" then {order: 19, channel: \"Sus Pos RL\", can_id_hex: \"0x020\", unit: \"mm\", calibration: \"rear calibration pending\"}\n  else if id == \"33\" then {order: 20, channel: \"Sus Pos RR\", can_id_hex: \"0x021\", unit: \"mm\", calibration: \"rear calibration pending\"}\n  else if id == \"34\" then {order: 21, channel: \"Throttle\", can_id_hex: \"0x022\", unit: \"%\", calibration: \"provisional\"}\n  else if id == \"35\" then {order: 22, channel: \"Yaw Rate\", can_id_hex: \"0x023\", unit: \"raw counts\", calibration: \"scaling pending\"}\n  else if id == \"36\" then {order: 23, channel: \"Wheel Speed FL\", can_id_hex: \"0x024\", unit: \"m/s\", calibration: \"provisional\"}\n  else if id == \"37\" then {order: 24, channel: \"Wheel Speed FR\", can_id_hex: \"0x025\", unit: \"m/s\", calibration: \"provisional\"}\n  else if id == \"38\" then {order: 25, channel: \"Wheel Speed RL\", can_id_hex: \"0x026\", unit: \"m/s\", calibration: \"provisional\"}\n  else {order: 26, channel: \"Wheel Speed RR\", can_id_hex: \"0x027\", unit: \"m/s\", calibration: \"provisional\"}\n\n// The catalog and summary cover the same full year, regardless of graph zoom.\nrequestedSession = ${session:doublequote}\ncanonicalSession = if requestedSession == \"2026-11-11__17-11-50__shop__no-driver\" then \"can3-all-live-20261111\" else requestedSession\nrecorded = from(bucket: v.defaultBucket)\n  |> range(start: -365d)\nraw = recorded\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.source == \"usb\" or r.source == \"simulation\") and r.session == canonicalSession and (r._field == \"signed_be\" or r._field == \"unsigned_be\"))\n  |> group(columns: [\"can_id\", \"_field\"])\n// Aggregate in storage before scaling, metadata lookup, or missing-channel seeds.\n// Each channel/field becomes four numbers instead of moving every frame through maps.\nminimum = raw |> min() |> map(fn: (r) => ({can_id: r.can_id, _field: r._field, statistic: \"minimum\", _value: float(v: r._value)}))\naverage = raw |> mean() |> map(fn: (r) => ({can_id: r.can_id, _field: r._field, statistic: \"average\", _value: float(v: r._value)}))\nmaximum = raw |> max() |> map(fn: (r) => ({can_id: r.can_id, _field: r._field, statistic: \"maximum\", _value: float(v: r._value)}))\ncounted = raw |> count() |> map(fn: (r) => ({can_id: r.can_id, _field: r._field, statistic: \"samples\", _value: float(v: r._value)}))\nobserved = union(tables: [minimum, average, maximum, counted])\n  |> group(columns: [\"can_id\", \"_field\"])\n  |> pivot(rowKey: [\"can_id\", \"_field\"], columnKey: [\"statistic\"], valueColumn: \"_value\")\n  // Choose one raw field per frame; signed and unsigned copies are not extra samples.\n  |> filter(fn: (r) => (r.can_id == \"1\" and r._field == \"unsigned_be\") or (contains(value: r.can_id, set: [\"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"9\", \"16\", \"18\", \"19\", \"20\", \"21\", \"22\", \"23\", \"24\", \"25\", \"32\", \"33\", \"34\", \"36\", \"37\", \"38\", \"39\"]) and r._field == \"signed_be\") or (contains(value: r.can_id, set: [\"8\", \"17\", \"35\"]) and r._field == \"${encoding}\"))\n  |> map(fn: (r) => {\n    factor = if contains(value: r.can_id, set: [\"1\", \"16\", \"18\", \"19\", \"20\", \"24\", \"25\", \"32\", \"33\"]) then 0.01 else if contains(value: r.can_id, set: [\"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"9\", \"22\", \"23\", \"34\", \"36\", \"37\", \"38\", \"39\"]) then 0.1 else 1.0\n    return {can_id: r.can_id, minimum: r.minimum * factor, average: r.average * factor, maximum: r.maximum * factor, samples: int(v: r.samples)}\n  })\n// Seeds preserve absent channels. Prefer the observed aggregate when one exists.\nempty = array.from(rows: [\n  {can_id: \"1\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"2\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"3\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"4\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"5\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"6\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"7\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"8\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"9\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"16\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"17\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"18\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"19\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"20\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"21\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"22\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"23\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"24\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"25\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"32\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"33\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"34\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"35\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"36\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"37\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"38\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0},\n  {can_id: \"39\", minimum: 0.0, average: 0.0, maximum: 0.0, samples: 0}\n])\nunion(tables: [observed, empty])\n  |> group(columns: [\"can_id\"])\n  |> sort(columns: [\"samples\"], desc: true)\n  |> first(column: \"samples\")\n  |> map(fn: (r) => {\n    info = channelInfo(id: r.can_id)\n    return {\n      order: info.order,\n      channel: info.channel,\n      can_id: info.can_id_hex,\n      unit: info.unit,\n      minimum: if r.samples > 0 then r.minimum else debug.null(type: \"float\"),\n      average: if r.samples > 0 then r.average else debug.null(type: \"float\"),\n      maximum: if r.samples > 0 then r.maximum else debug.null(type: \"float\"),\n      samples: r.samples,\n      data: if r.samples > 0 then \"Recorded\" else \"No data\",\n      calibration: info.calibration\n    }\n  })\n  |> group()\n  |> sort(columns: [\"order\"])\n  |> drop(columns: [\"order\"])\n"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2,
+          "noValue": "\u2014",
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "channel"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Channel"
+              },
+              {
+                "id": "custom.width",
+                "value": 210
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "can_id"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "CAN ID"
+              },
+              {
+                "id": "custom.width",
+                "value": 90
+              },
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "unit"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Unit"
+              },
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "minimum"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Min"
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "average"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Average"
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "maximum"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Max"
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "samples"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Samples"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "data"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Data"
+              },
+              {
+                "id": "custom.width",
+                "value": 105
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "calibration"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Conversion / calibration"
+              },
+              {
+                "id": "custom.width",
+                "value": 230
+              }
+            ]
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "channel": 0,
+              "can_id": 1,
+              "unit": 2,
+              "minimum": 3,
+              "average": 4,
+              "maximum": 5,
+              "samples": 6,
+              "data": 7,
+              "calibration": 8
             },
             "excludeByName": {},
             "renameByName": {}

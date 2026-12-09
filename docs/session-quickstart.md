@@ -158,7 +158,16 @@ Click **Open run** in **Saved runs** to select a test and automatically load its
 complete recorded time range. The list covers the past 365 days independently
 of the graph time picker, so an older test remains available even when the
 picker shows the last day. The selected session name appears above the graphs.
-Drag on a graph to zoom; last-reading cards follow the selected interval.
+The catalog also shows each run's duration. Use **Run summary · full recorded
+run** for Min, Average and Max across all 27 channels, with units, sample counts,
+data availability and conversion/calibration status. The average counts each
+received channel frame once. Missing channels have no numeric value; an actual
+recorded zero remains zero.
+
+Drag on a graph to zoom; last-reading cards follow the selected interval. The
+run summary continues to cover the complete selected run, independently of zoom
+or the time picker. For a session still being captured, it summarizes the data
+received so far; refresh after **Stop & save** to review the final stored values.
 Recorded Runs reviews USB sessions and simulated runs and does not automatically
 refresh. The catalog's **Origin** column identifies simulations.
 Click **Open run** again to restore the full test after zooming. The separate Run
