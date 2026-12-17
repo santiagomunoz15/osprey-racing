@@ -314,12 +314,17 @@ class SessionController:
                 self.emit('state', 'recording')
                 self.emit('status', 'Receiver started; waiting for readings…')
                 assert process.stdout is not None
+                recording_path = None
                 try:
                     for line in process.stdout:
+                        if 'Local recording: ' in line:
+                            recording_path = line.split('Local recording: ', 1)[1].strip()
                         self.emit('log', line.rstrip())
                     code = process.wait()
                 finally:
                     process.stdout.close()
+                if recording_path:
+                    self.emit('recording_closed', str(self.root / recording_path))
                 if code:
                     raise SetupError('Receiver exited with an error. Check the log; the local recording is retained.')
                 self.emit('status', 'Session finished. Check the final counters and Google Drive sync status.')

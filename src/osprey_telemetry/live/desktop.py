@@ -8,11 +8,13 @@ import queue
 import re
 import subprocess
 import sys
+import threading
 import webbrowser
 
 from .launcher import SessionController, SetupError, session_name
 from .can3 import CHANNELS
 from .channel_health import ChannelHealth
+from .connection_quality import format_connection, summarize_connection
 
 
 def main(root=None):
@@ -52,12 +54,31 @@ def main(root=None):
     channel_tab = ttk.Frame(notebook, padding=10)
     setup_tab = ttk.Frame(notebook, padding=10)
     upload_tab = ttk.Frame(notebook, padding=10)
+    quality_tab = ttk.Frame(notebook, padding=10)
     notebook.add(setup_tab, text='Telemetry Setup')
     notebook.add(channel_tab, text='Channel health')
     notebook.add(upload_tab, text='Upload recording')
+    notebook.add(quality_tab, text='Connection quality')
     notebook.select(setup_tab)
     setup_tab.columnconfigure(0, weight=1)
     setup_tab.rowconfigure(4, weight=1)
+
+    quality_tab.columnconfigure(0, weight=1)
+    quality_tab.rowconfigure(3, weight=1)
+    ttk.Label(quality_tab, text='Connection quality', style='Title.TLabel').grid(row=0, column=0, sticky='w')
+    ttk.Label(quality_tab, text='After capture stops, review observed channel rates and receive gaps. '
+              'You can also select a completed recording from a previous run.', wraplength=700).grid(row=1, column=0, sticky='w', pady=(8, 12))
+    quality_controls = ttk.Frame(quality_tab)
+    quality_controls.grid(row=2, column=0, sticky='ew', pady=(0, 8))
+    choose_quality = ttk.Button(quality_controls, text='Choose completed recording…')
+    choose_quality.pack(side='left')
+    quality_status = tk.StringVar(value='Stop a session or choose a recording to see its summary.')
+    ttk.Label(quality_controls, textvariable=quality_status, wraplength=450).pack(side='left', padx=12)
+    quality_text = ScrolledText(quality_tab, height=14, wrap='none', state='disabled', font=('Menlo', 10))
+    quality_text.grid(row=3, column=0, sticky='nsew')
+    quality_results = queue.Queue()
+    quality_working = False
+    pending_quality = None
 
     upload_tab.columnconfigure(0, weight=1)
     upload_tab.rowconfigure(3, weight=1)
@@ -193,6 +214,28 @@ def main(root=None):
         status_label.configure(foreground='#b91c1c')
         status.set(message)
 
+    def analyze_quality(path):
+        nonlocal quality_working, pending_quality
+        if quality_working:
+            pending_quality = path
+            return
+        quality_working = True
+        choose_quality.configure(state='disabled')
+        quality_status.set('Analyzing recording…')
+        def work():
+            try:
+                result = format_connection(summarize_connection(path))
+                quality_results.put((True, result))
+            except (OSError, ValueError, KeyError, TypeError, StopIteration) as error:
+                quality_results.put((False, f'Could not analyze recording: {error}'))
+        threading.Thread(target=work, daemon=True).start()
+
+    def choose_quality_recording():
+        path = filedialog.askopenfilename(parent=window, title='Choose a completed recording',
+                                          filetypes=[('Telemetry recordings', '*.jsonl'), ('All files', '*')])
+        if path:
+            analyze_quality(path)
+
     def choose_recording():
         nonlocal selected_recording
         path = filedialog.askopenfilename(parent=window, title='Choose a completed recording',
@@ -278,6 +321,7 @@ def main(root=None):
             widget.configure(state='disabled' if busy else 'normal')
         services.configure(state='disabled' if busy else 'normal')
         choose_upload.configure(state='disabled' if busy else 'normal')
+        choose_quality.configure(state='disabled' if busy or quality_working else 'normal')
         upload_button.configure(state='normal' if not busy and selected_recording else 'disabled')
         for button in (live, recorded):
             button.configure(state='normal' if state in ('idle', 'recording') else 'disabled')
@@ -355,7 +399,7 @@ def main(root=None):
                 append_log(f'NOTE: {pending} buffered points may need replay from the local recording.')
 
     def poll():
-        nonlocal monitoring
+        nonlocal monitoring, quality_working, pending_quality
         try:
             while True:
                 kind, value = controller.events.get_nowait()
@@ -392,6 +436,24 @@ def main(root=None):
                     upload_log.insert('end', value + '\n')
                     upload_log.see('end')
                     upload_log.configure(state='disabled')
+                elif kind == 'recording_closed':
+                    analyze_quality(value)
+        except queue.Empty:
+            pass
+        try:
+            while True:
+                success, value = quality_results.get_nowait()
+                quality_working = False
+                choose_quality.configure(state='disabled' if controller.active else 'normal')
+                quality_status.set('Summary ready.' if success else value)
+                quality_text.configure(state='normal')
+                quality_text.delete('1.0', 'end')
+                if success:
+                    quality_text.insert('1.0', value)
+                quality_text.configure(state='disabled')
+                if pending_quality is not None:
+                    path, pending_quality = pending_quality, None
+                    analyze_quality(path)
         except queue.Empty:
             pass
         if closing and not controller.active:
@@ -425,6 +487,7 @@ def main(root=None):
     recorded.configure(command=lambda: open_dashboard('recorded'))
     choose_upload.configure(command=choose_recording)
     upload_button.configure(command=upload_recording)
+    choose_quality.configure(command=choose_quality_recording)
     window.protocol('WM_DELETE_WINDOW', close)
     refresh_ports()
     update_preview()

@@ -30,6 +30,15 @@ This starts the two services without opening a serial port or creating a session
 **Live dashboard** and **Recorded runs** also start both services when the launcher
 is idle, wait for readiness, then open the selected dashboard in the browser.
 During capture, these buttons open the dashboards while recording continues.
+
+After capture stops, **Connection quality** analyzes the completed local
+recording. You can also choose a completed recording from another run. The tab
+shows samples, average receive rate, silence gaps longer than two seconds and
+the longest silence for each channel. Rates cover the span from the first to
+the last valid CAN3 sample; gaps include the edges of that span. Channels with
+no data have no measurable rate or gap. Time before the first and after the
+last sample is unknown. Gaps can have several causes and are not packet-loss
+or signal-strength measurements.
 **Recorded runs** opens the most recently started stored run with its actual
 start and end dates, even when the test took place several days earlier. With
 no saved runs, it opens the catalog. The latest run can be a simulation; check
