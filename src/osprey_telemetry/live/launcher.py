@@ -112,6 +112,7 @@ class SessionController:
         self.worker = None
         self.cancel = threading.Event()
         self.stop_file = None
+        self.uploading = False
         self.lock = threading.Lock()
         self.dashboard_lock = threading.Lock()
         self.dashboard_worker = None
@@ -140,6 +141,7 @@ class SessionController:
                 self.active = False
                 self.process = None
                 self.stop_file = None
+                self.uploading = False
             self.emit('state', 'idle')
 
     def _preflight(self, port, baud):
@@ -237,6 +239,53 @@ class SessionController:
                 self.emit('status', 'Ready to start. Docker is running and the port is available.')
         self._begin(work)
 
+    def upload_recording(self, recording):
+        """Start services and replay one completed recording in the background."""
+        path = Path(recording).expanduser().resolve()
+        if not path.is_file() or path.suffix.lower() != '.jsonl':
+            raise SetupError('Select an available completed .jsonl recording.')
+
+        def work():
+            self.emit('state', 'checking')
+            self.emit('upload_log', f'Selected: {path}')
+            self.emit('status', 'Preparing to upload the recording…')
+            docker = check_docker(self.root)
+            self.emit('docker', 'Ready')
+            self._check_configuration(docker)
+            if self.cancel.is_set():
+                self.emit('status', 'Upload cancelled before writing any points.')
+                return
+            self._start_services(docker)
+            if self.cancel.is_set():
+                self.emit('status', 'Upload cancelled before writing any points.')
+                return
+            argv = [sys.executable, '-u', str(self.root / 'scripts/replay-usb.py'), str(path)]
+            with self.lock:
+                if self.cancel.is_set():
+                    self.emit('status', 'Upload cancelled before writing any points.')
+                    return
+                process = subprocess.Popen(argv, cwd=self.root, stdout=subprocess.PIPE,
+                                           stderr=subprocess.STDOUT, text=True, bufsize=1,
+                                           **({'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}))
+                self.process = process
+                self.uploading = True
+            self.emit('state', 'uploading')
+            self.emit('status', 'Validating and uploading the recording…')
+            assert process.stdout is not None
+            try:
+                for line in process.stdout:
+                    self.emit('upload_log', line.rstrip())
+                code = process.wait()
+            finally:
+                process.stdout.close()
+            if self.cancel.is_set():
+                self.emit('status', 'Upload cancelled. Some points may have been written; retry the same file to complete it.')
+            elif code:
+                raise SetupError('Upload failed. Check the upload log; the original file is retained and can be retried.')
+            else:
+                self.emit('status', 'Upload complete. Open Recorded runs to review the data.')
+        self._begin(work)
+
     def start(self, port, baud, location, driver):
         session_name(location, driver)  # Validate before starting any services.
         def work():
@@ -285,5 +334,7 @@ class SessionController:
             process = self.process
             if marker is not None and process is not None and process.poll() is None:
                 marker.touch()  # Cooperative stop works without a Windows console signal.
+            elif self.uploading and process is not None and process.poll() is None:
+                process.terminate()
         self.emit('state', 'stopping')
-        self.emit('status', 'Stopping capture and finishing the recording/Drive copy…')
+        self.emit('status', 'Stopping the current operation…')

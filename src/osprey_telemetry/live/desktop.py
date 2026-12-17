@@ -18,7 +18,7 @@ from .channel_health import ChannelHealth
 def main(root=None):
     try:
         import tkinter as tk
-        from tkinter import ttk
+        from tkinter import ttk, filedialog
         from tkinter.scrolledtext import ScrolledText
     except ImportError:
         raise SystemExit('Tk support is missing. See docs/setup.md (desktop launcher setup). On Homebrew Python, install the matching python-tk package.') from None
@@ -45,17 +45,39 @@ def main(root=None):
         ttk.Label(outer, image=window.logo_image).grid(row=0, column=0, sticky='w')
     except tk.TclError:
         ttk.Label(outer, text='Osprey Racing', style='Title.TLabel').grid(row=0, column=0, sticky='w')
-    ttk.Label(outer, text='Telemetry · Name a run, check the connection, and start recording.', style='Subtitle.TLabel').grid(row=1, column=0, sticky='w', pady=(8, 18))
+    ttk.Label(outer, text='Telemetry · Capture and review runs.', style='Subtitle.TLabel').grid(row=1, column=0, sticky='w', pady=(8, 18))
 
     notebook = ttk.Notebook(outer)
     notebook.grid(row=2, column=0, sticky='nsew', pady=(0, 12))
     channel_tab = ttk.Frame(notebook, padding=10)
     setup_tab = ttk.Frame(notebook, padding=10)
+    upload_tab = ttk.Frame(notebook, padding=10)
     notebook.add(setup_tab, text='Telemetry Setup')
     notebook.add(channel_tab, text='Channel health')
+    notebook.add(upload_tab, text='Upload recording')
     notebook.select(setup_tab)
     setup_tab.columnconfigure(0, weight=1)
     setup_tab.rowconfigure(4, weight=1)
+
+    upload_tab.columnconfigure(0, weight=1)
+    upload_tab.rowconfigure(3, weight=1)
+    ttk.Label(upload_tab, text='Upload a completed recording', style='Title.TLabel').grid(row=0, column=0, sticky='w')
+    ttk.Label(upload_tab, text='Choose a .jsonl file downloaded from Google Drive or synced with Drive for desktop. '
+              'The original session and timestamps are preserved.', wraplength=700).grid(row=1, column=0, sticky='w', pady=(8, 12))
+    upload_controls = ttk.Frame(upload_tab)
+    upload_controls.grid(row=2, column=0, sticky='ew', pady=(0, 12))
+    upload_controls.columnconfigure(0, weight=1)
+    upload_path = tk.StringVar(value='No recording selected')
+    selected_recording = None
+    ttk.Label(upload_controls, textvariable=upload_path, wraplength=650).grid(row=0, column=0, columnspan=2, sticky='w', pady=(0, 8))
+    choose_upload = ttk.Button(upload_controls, text='Choose recording…')
+    choose_upload.grid(row=1, column=0, sticky='w')
+    upload_button = ttk.Button(upload_controls, text='Upload to InfluxDB', state='disabled')
+    upload_button.grid(row=1, column=1, sticky='e')
+    upload_log_frame = ttk.LabelFrame(upload_tab, text='Upload log', padding=8)
+    upload_log_frame.grid(row=3, column=0, sticky='nsew')
+    upload_log = ScrolledText(upload_log_frame, height=10, wrap='word', state='disabled', font=('Menlo', 10))
+    upload_log.pack(fill='both', expand=True)
 
     fields = ttk.LabelFrame(setup_tab, text='Session', padding=14)
     fields.grid(row=0, column=0, sticky='ew')
@@ -171,6 +193,23 @@ def main(root=None):
         status_label.configure(foreground='#b91c1c')
         status.set(message)
 
+    def choose_recording():
+        nonlocal selected_recording
+        path = filedialog.askopenfilename(parent=window, title='Choose a completed recording',
+                                          filetypes=[('Telemetry recordings', '*.jsonl'), ('All files', '*')])
+        if path:
+            selected_recording = path
+            upload_path.set(path)
+            upload_button.configure(state='normal')
+
+    def upload_recording():
+        try:
+            controller.upload_recording(selected_recording)
+            status_label.configure(foreground='')
+            set_state('checking')
+        except SetupError as error:
+            show_error(str(error))
+
     def inputs():
         return port_devices.get(selected_port.get(), ''), 115200
 
@@ -238,6 +277,8 @@ def main(root=None):
         for widget in [start, check, refresh, location_entry, driver_entry]:
             widget.configure(state='disabled' if busy else 'normal')
         services.configure(state='disabled' if busy else 'normal')
+        choose_upload.configure(state='disabled' if busy else 'normal')
+        upload_button.configure(state='normal' if not busy and selected_recording else 'disabled')
         for button in (live, recorded):
             button.configure(state='normal' if state in ('idle', 'recording') else 'disabled')
         ports.configure(state='disabled' if busy else 'readonly')
@@ -346,6 +387,11 @@ def main(root=None):
                     preview.set(value)
                 elif kind == 'log':
                     append_log(value)
+                elif kind == 'upload_log':
+                    upload_log.configure(state='normal')
+                    upload_log.insert('end', value + '\n')
+                    upload_log.see('end')
+                    upload_log.configure(state='disabled')
         except queue.Empty:
             pass
         if closing and not controller.active:
@@ -377,6 +423,8 @@ def main(root=None):
     services.configure(command=open_services)
     live.configure(command=lambda: open_dashboard('live'))
     recorded.configure(command=lambda: open_dashboard('recorded'))
+    choose_upload.configure(command=choose_recording)
+    upload_button.configure(command=upload_recording)
     window.protocol('WM_DELETE_WINDOW', close)
     refresh_ports()
     update_preview()

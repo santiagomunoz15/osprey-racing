@@ -228,8 +228,15 @@ copy simulations to Drive. Omit `--upload` to generate only the local file.
 
 ## 5. Review a teammate's recording
 
-Download the completed `.jsonl` from **Telemetry Runs** into `data/recordings/`.
-On your own computer, complete setup and start Docker Desktop, then:
+On your own computer, complete setup and start Docker Desktop. Download the
+completed `.jsonl` from **Telemetry Runs**, or make it available through Drive
+for desktop. In the launcher, open **Upload recording**, choose the file, and
+click **Upload to InfluxDB**. The launcher starts the services and shows validation
+and upload results in the upload log. Once complete, open **Recorded runs**.
+If an upload fails or is cancelled, retry the same file; some points may already
+have been written, and the original file remains unchanged.
+
+Alternatively, use the command line:
 
 ```sh
 docker compose up -d influxdb grafana

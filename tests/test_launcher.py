@@ -1,5 +1,6 @@
 """Session naming, guarded startup and cooperative recording shutdown."""
 from datetime import datetime, timezone
+import io
 from pathlib import Path
 import threading
 import subprocess
@@ -18,6 +19,57 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class LauncherTests(unittest.TestCase):
+    def test_upload_runs_replay_with_selected_path_and_reports_result(self):
+        controller = launcher.SessionController(ROOT)
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'drive run.jsonl'
+            path.write_text('recording')
+            process = SimpleNamespace(stdout=io.StringIO('Validated 2 measurements\nReplayed 2 measurements.\n'),
+                                      wait=lambda: 0)
+            with patch.object(launcher, 'check_docker', return_value='docker'), \
+                 patch.object(controller, '_check_configuration'), \
+                 patch.object(controller, '_start_services') as services, \
+                 patch.object(launcher.subprocess, 'Popen', return_value=process) as spawn, \
+                 patch.object(launcher, 'check_port') as port:
+                controller.upload_recording(path)
+                controller.worker.join(3)
+                self.assertFalse(controller.active)
+                services.assert_called_once_with('docker')
+                port.assert_not_called()
+                self.assertEqual(spawn.call_args.args[0], [sys.executable, '-u', str(ROOT / 'scripts/replay-usb.py'), str(path.resolve())])
+            events = list(controller.events.queue)
+            self.assertIn(('upload_log', 'Replayed 2 measurements.'), events)
+            self.assertTrue(any(kind == 'status' and 'Upload complete' in value for kind, value in events))
+
+    def test_upload_rejects_invalid_selection_and_reports_replay_failure(self):
+        controller = launcher.SessionController(ROOT)
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'run.jsonl'
+            with self.assertRaises(launcher.SetupError):
+                controller.upload_recording(path)
+            path.write_text('broken recording')
+            process = SimpleNamespace(stdout=io.StringIO('Invalid recording\n'), wait=lambda: 2)
+            with patch.object(launcher, 'check_docker', return_value='docker'), \
+                 patch.object(controller, '_check_configuration'), \
+                 patch.object(controller, '_start_services'), \
+                 patch.object(launcher.subprocess, 'Popen', return_value=process):
+                controller.upload_recording(path)
+                controller.worker.join(3)
+            events = list(controller.events.queue)
+            self.assertIn(('upload_log', 'Invalid recording'), events)
+            self.assertTrue(any(kind == 'error' and 'Upload failed' in value for kind, value in events))
+            self.assertEqual(path.read_text(), 'broken recording')
+
+    def test_stop_terminates_upload(self):
+        controller = launcher.SessionController(ROOT)
+        controller.active = True
+        controller.uploading = True
+        controller.process = unittest.mock.Mock()
+        controller.process.poll.return_value = None
+        controller.stop()
+        controller.process.terminate.assert_called_once()
+        self.assertTrue(controller.cancel.is_set())
+
     def test_viewing_starts_both_services_without_receiver_or_port(self):
         controller = launcher.SessionController(ROOT)
         response = unittest.mock.MagicMock()
