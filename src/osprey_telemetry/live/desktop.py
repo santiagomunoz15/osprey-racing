@@ -15,6 +15,7 @@ from .launcher import SessionController, SetupError, session_name
 from .can3 import CHANNELS
 from .channel_health import ChannelHealth
 from .connection_quality import format_connection, summarize_connection
+from .run_report import build_report
 
 
 def main(root=None):
@@ -72,13 +73,18 @@ def main(root=None):
     quality_controls.grid(row=2, column=0, sticky='ew', pady=(0, 8))
     choose_quality = ttk.Button(quality_controls, text='Choose completed recording…')
     choose_quality.pack(side='left')
+    save_report = ttk.Button(quality_controls, text='Save report…', state='disabled')
+    save_report.pack(side='left', padx=(8, 0))
     quality_status = tk.StringVar(value='Stop a session or choose a recording to see its summary.')
     ttk.Label(quality_controls, textvariable=quality_status, wraplength=450).pack(side='left', padx=12)
     quality_text = ScrolledText(quality_tab, height=14, wrap='none', state='disabled', font=('Menlo', 10))
     quality_text.grid(row=3, column=0, sticky='nsew')
     quality_results = queue.Queue()
+    report_results = queue.Queue()
     quality_working = False
     pending_quality = None
+    quality_path = None
+    report_working = False
 
     upload_tab.columnconfigure(0, weight=1)
     upload_tab.rowconfigure(3, weight=1)
@@ -215,19 +221,23 @@ def main(root=None):
         status.set(message)
 
     def analyze_quality(path):
-        nonlocal quality_working, pending_quality
+        nonlocal quality_working, pending_quality, quality_path
         if quality_working:
             pending_quality = path
             return
         quality_working = True
+        quality_path = None
         choose_quality.configure(state='disabled')
+        save_report.configure(state='disabled')
         quality_status.set('Analyzing recording…')
         def work():
             try:
                 result = format_connection(summarize_connection(path))
-                quality_results.put((True, result))
+                quality_results.put((True, result, path))
             except (OSError, ValueError, KeyError, TypeError, StopIteration) as error:
-                quality_results.put((False, f'Could not analyze recording: {error}'))
+                quality_results.put((False, f'Could not analyze recording: {error}', path))
+            except Exception as error:
+                quality_results.put((False, f'Could not analyze recording ({type(error).__name__}).', path))
         threading.Thread(target=work, daemon=True).start()
 
     def choose_quality_recording():
@@ -235,6 +245,34 @@ def main(root=None):
                                           filetypes=[('Telemetry recordings', '*.jsonl'), ('All files', '*')])
         if path:
             analyze_quality(path)
+
+    def save_run_report():
+        nonlocal report_working
+        source = quality_path
+        if not source:
+            return
+        target = filedialog.asksaveasfilename(parent=window, title='Save post-run report',
+                    defaultextension='.html', initialfile=Path(source).stem + '-report.html',
+                    filetypes=[('HTML report', '*.html')])
+        if not target:
+            return
+        if Path(target).suffix.lower() != '.html' or Path(target).resolve() == Path(source).resolve():
+            quality_status.set('Choose a separate file ending in .html for the report.')
+            return
+        report_working = True
+        save_report.configure(state='disabled')
+        choose_quality.configure(state='disabled')
+        quality_status.set('Preparing report…')
+        def work():
+            try:
+                html = build_report(source)
+                Path(target).write_text(html, encoding='utf-8')
+                report_results.put((True, f'Report saved: {target}'))
+            except (OSError, ValueError, KeyError, TypeError, StopIteration) as error:
+                report_results.put((False, f'Could not save report: {error}'))
+            except Exception as error:
+                report_results.put((False, f'Could not save report ({type(error).__name__}).'))
+        threading.Thread(target=work, daemon=True).start()
 
     def choose_recording():
         nonlocal selected_recording
@@ -321,7 +359,8 @@ def main(root=None):
             widget.configure(state='disabled' if busy else 'normal')
         services.configure(state='disabled' if busy else 'normal')
         choose_upload.configure(state='disabled' if busy else 'normal')
-        choose_quality.configure(state='disabled' if busy or quality_working else 'normal')
+        choose_quality.configure(state='disabled' if busy or quality_working or report_working else 'normal')
+        save_report.configure(state='normal' if not busy and not quality_working and not report_working and quality_path else 'disabled')
         upload_button.configure(state='normal' if not busy and selected_recording else 'disabled')
         for button in (live, recorded):
             button.configure(state='normal' if state in ('idle', 'recording') else 'disabled')
@@ -399,7 +438,7 @@ def main(root=None):
                 append_log(f'NOTE: {pending} buffered points may need replay from the local recording.')
 
     def poll():
-        nonlocal monitoring, quality_working, pending_quality
+        nonlocal monitoring, quality_working, pending_quality, quality_path, report_working
         try:
             while True:
                 kind, value = controller.events.get_nowait()
@@ -442,9 +481,11 @@ def main(root=None):
             pass
         try:
             while True:
-                success, value = quality_results.get_nowait()
+                success, value, path = quality_results.get_nowait()
                 quality_working = False
-                choose_quality.configure(state='disabled' if controller.active else 'normal')
+                quality_path = path if success else None
+                choose_quality.configure(state='disabled' if controller.active or report_working else 'normal')
+                save_report.configure(state='normal' if success and not controller.active and not report_working else 'disabled')
                 quality_status.set('Summary ready.' if success else value)
                 quality_text.configure(state='normal')
                 quality_text.delete('1.0', 'end')
@@ -454,6 +495,15 @@ def main(root=None):
                 if pending_quality is not None:
                     path, pending_quality = pending_quality, None
                     analyze_quality(path)
+        except queue.Empty:
+            pass
+        try:
+            while True:
+                success, value = report_results.get_nowait()
+                report_working = False
+                quality_status.set(value)
+                choose_quality.configure(state='disabled' if controller.active or quality_working else 'normal')
+                save_report.configure(state='normal' if quality_path and not controller.active and not quality_working else 'disabled')
         except queue.Empty:
             pass
         if closing and not controller.active:
@@ -488,6 +538,7 @@ def main(root=None):
     choose_upload.configure(command=choose_recording)
     upload_button.configure(command=upload_recording)
     choose_quality.configure(command=choose_quality_recording)
+    save_report.configure(command=save_run_report)
     window.protocol('WM_DELETE_WINDOW', close)
     refresh_ports()
     update_preview()

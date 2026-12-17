@@ -20,7 +20,8 @@ can also be started on their own to review saved runs without a receiver. The
 reception status, receive rates and raw readings for all 27 channels. Capture
 uses 115200 baud; the firmware forwards up to 10 updates per channel per second.
 The **Upload recording** tab imports a completed JSONL from Drive into the local
-InfluxDB for review in Grafana.
+InfluxDB for review in Grafana. **Connection quality** summarizes receive rates
+and gaps from a completed recording and can save a shareable HTML report.
 
 - [First-time setup](docs/setup.md): install dependencies, configure credentials and Drive, and prepare the ESP32.
 - [Daily operation](docs/session-quickstart.md): start a named run, stop, review, share and replay recordings.

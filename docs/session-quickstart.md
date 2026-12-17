@@ -39,6 +39,14 @@ the last valid CAN3 sample; gaps include the edges of that span. Channels with
 no data have no measurable rate or gap. Time before the first and after the
 last sample is unknown. Gaps can have several causes and are not packet-loss
 or signal-strength measurements.
+
+To share a simpler post-run report, click **Save report…** on that tab after the
+summary appears. Choose where to save the standalone HTML file, then share it
+or open it in a browser and print to PDF. It includes channel statistics,
+calibration labels, connection quality and observations against supported
+current Grafana high-threshold rules. Threshold observations are recorded sample
+checks, not a history of Grafana alert firings. The report uses the current
+conversion settings and does not require a running database.
 **Recorded runs** opens the most recently started stored run with its actual
 start and end dates, even when the test took place several days earlier. With
 no saved runs, it opens the catalog. The latest run can be a simulation; check
