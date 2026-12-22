@@ -13,15 +13,16 @@ Drive folder through Drive for desktop.
 
 For capture, double-click **[Telemetry.command](Telemetry.command)** on macOS,
 or run `python scripts/telemetry-gui.py` in the project environment. The desktop
-launcher names sessions, checks Docker and serial-port availability, starts
-InfluxDB/Grafana, and provides recording controls and dashboard links. The services
-can also be started on their own to review saved runs without a receiver. The
-**Telemetry Setup** and **Channel health** tabs provide session controls and
-reception status, receive rates and raw readings for all 27 channels. Capture
-uses 115200 baud; the firmware forwards up to 10 updates per channel per second.
-The **Upload recording** tab imports a completed JSONL from Drive into the local
-InfluxDB for review in Grafana. **Connection quality** summarizes receive rates
-and gaps from a completed recording and can save a shareable HTML report.
+launcher keeps session controls, elapsed time and Grafana links available on
+every tab. Capture uses 115200 baud. The firmware forwards up to 10 updates
+per channel per second.
+
+| Launcher tab | What you can do |
+| --- | --- |
+| **Telemetry Setup** | Name a session, check the USB receiver and Docker, start services and watch the receiver log. |
+| **Channel health** | Filter all 27 channels by name, CAN ID or status and inspect rates, ages and raw readings. |
+| **Upload recording** | Import a completed JSONL from Drive or local storage into InfluxDB for review. |
+| **Connection quality** | Review receive gaps and rates, copy a text summary or save a standalone HTML report. |
 
 - [First-time setup](docs/setup.md): install dependencies, configure credentials and Drive, and prepare the ESP32.
 - [Daily operation](docs/session-quickstart.md): start a named run, stop, review, share and replay recordings.

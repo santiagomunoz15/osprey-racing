@@ -8,6 +8,12 @@ with its Python environment activated.
 On macOS, double-click **Telemetry.command** in the project folder in Finder. On other
 systems, activate the project environment and run `python scripts/telemetry-gui.py`.
 
+The top bar shows the session state and elapsed recording time on every tab.
+The blue **Start session** button changes to **Cancel** during setup and to
+**Stop & save** during capture. The dashboard links remain available during capture.
+
+![Telemetry Setup with live counters, session fields, system status and the receiver log](telemetry-launcher.png)
+
 1. Open the **Telemetry Setup** tab, connect the ground ESP32 to the laptop by
    USB, and close Arduino Serial Monitor or other receivers. The car-side chain
    is C125 CAN3 → CAN transceiver → car ESP32 → RFD900x radio pair → ground ESP32.
@@ -25,7 +31,8 @@ systems, activate the project environment and run `python scripts/telemetry-gui.
    the window during capture requests the same stop and waits for cleanup.
    InfluxDB and Grafana remain running. Use **Recorded runs** to review the run.
 
-To review data without the car connected, click **Start Grafana + InfluxDB**.
+To review data without the car connected, click **Start services** next to
+**Grafana + InfluxDB** in **System status**.
 This starts the two services without opening a serial port or creating a session.
 **Live dashboard** and **Recorded runs** also start both services when the launcher
 is idle, wait for readiness, then open the selected dashboard in the browser.
@@ -40,7 +47,8 @@ no data have no measurable rate or gap. Time before the first and after the
 last sample is unknown. Gaps can have several causes and are not packet-loss
 or signal-strength measurements.
 
-To share a simpler post-run report, click **Save report…** on that tab after the
+Use **Copy summary** for a text table you can paste into a team message.
+For a printable post-run report, click **Save report…** on that tab after the
 summary appears. Choose where to save the standalone HTML file, then share it
 or open it in a browser and print to PDF. It includes channel statistics,
 calibration labels, connection quality and observations against supported
@@ -54,10 +62,15 @@ no saved runs, it opens the catalog. The latest run can be a simulation; check
 
 ### Verify channels in the launcher
 
-Start a session from **Telemetry Setup**, then open the **Channel health** tab at the top
-of the window. Session controls remain available beneath both tabs.
-All 27 configured CAN IDs are listed, with status, received frames per second,
-time since the last reading, total frames and unsigned/signed raw values.
+Start a session from **Telemetry Setup**, then open **Channel health**.
+Both tabs show the running totals and a strip with one segment per CAN ID in
+channel order. The strip stays gray when capture is idle. During capture,
+**Live channels** counts channels currently receiving data.
+
+The table lists all 27 CAN IDs, with status, received frames per second, time
+since the last reading, total frames and unsigned/signed raw values. Type a
+name, CAN ID or status such as `throttle`, `0x022` or `stale` into **Filter
+channels** to narrow the rows. The counters always cover the entire session.
 
 - **Receiving** (green): a valid channel message arrived within two seconds.
 - **Stale** (yellow): the channel was seen but has not updated for over two seconds.
@@ -71,6 +84,7 @@ original CAN transmit rate. Raw values precede dashboard scaling/calibration.
 A zero sensor value still counts as received data. New sessions reset the table.
 Use the **Receiver log** on **Telemetry Setup** for connection and database errors. Arduino Serial Monitor
 must stay closed while the Python receiver owns the port.
+**Clear** clears the visible log only. Recordings and counters are preserved.
 
 The launcher reports a busy port and leaves its owning application running.
 The local JSONL recording is written continuously. If shutdown reports buffered

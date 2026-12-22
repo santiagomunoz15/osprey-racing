@@ -1,345 +1,334 @@
-"""Small native desktop launcher for CAN3 capture."""
-from pathlib import Path
-import math
+"""Native CAN3 session controls, receiver monitoring and post-run review."""
 import json
-import time
 import os
+from pathlib import Path
 import queue
 import re
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 
-from .launcher import SessionController, SetupError, session_name
+try:
+    import tkinter as tk
+    from tkinter import filedialog, ttk
+except ImportError:
+    raise SystemExit('Tk support is missing. See Desktop launcher setup in docs/setup.md.') from None
+
 from .can3 import CHANNELS
 from .channel_health import ChannelHealth
-from .connection_quality import format_connection, summarize_connection
+from .connection_quality import GAP_SECONDS, format_connection, summarize_connection
+from .desktop_widgets import AMBER, BG, BLUE, GREEN, LINE, MUTED, PANEL, RED, TEXT, Log, Theme, brand
+from .launcher import SessionController, SetupError, session_name
 from .run_report import build_report
 
+BAUD = 115200
+COUNTERS = ('received', 'written', 'invalid', 'dropped')
+COUNTER_PATTERN = re.compile(r'(received|written|invalid|dropped)=(\d+)', re.I)
 
-def main(root=None):
-    try:
-        import tkinter as tk
-        from tkinter import ttk, filedialog
-        from tkinter.scrolledtext import ScrolledText
-    except ImportError:
-        raise SystemExit('Tk support is missing. See docs/setup.md (desktop launcher setup). On Homebrew Python, install the matching python-tk package.') from None
-    project = Path(root) if root else Path(__file__).resolve().parents[3]
-    window = tk.Tk()
-    window.title('Osprey Racing · Telemetry')
-    window.geometry('860x780')
-    window.minsize(820, 720)
-    controller = SessionController(project)
-    style = ttk.Style(window)
-    style.configure('Title.TLabel', font=('Helvetica', 20, 'bold'))
-    style.configure('Subtitle.TLabel', foreground='#64748b')
-    style.configure('Start.TButton', font=('Helvetica', 12, 'bold'))
 
-    outer = ttk.Frame(window, padding=22)
-    outer.pack(fill='both', expand=True)
-    outer.columnconfigure(0, weight=1)
-    outer.rowconfigure(2, weight=1)
-    try:
-        logo = tk.PhotoImage(master=window, file=str(project / 'data/images/logo.png'))
-        scale = max(1, math.ceil(logo.width() / 650), math.ceil(logo.height() / 145))
-        scale = math.ceil(scale / 0.4)
-        window.logo_image = logo.subsample(scale, scale)  # Keep Tk's image alive.
-        ttk.Label(outer, image=window.logo_image).grid(row=0, column=0, sticky='w')
-    except tk.TclError:
-        ttk.Label(outer, text='Osprey Racing', style='Title.TLabel').grid(row=0, column=0, sticky='w')
-    ttk.Label(outer, text='Telemetry · Capture and review runs.', style='Subtitle.TLabel').grid(row=1, column=0, sticky='w', pady=(8, 18))
+class TelemetryApp:
+    def __init__(self, window, project):
+        self.window = window
+        self.controller = SessionController(project)
+        self.phase = 'idle'
+        self.started = None
+        self.connected = False
+        self.closing = False
+        self.devices = {}
+        self.health = {}
+        self.health_at = 0
+        self.selected_recording = None
+        self.quality_path = self.pending_quality = self.summary = None
+        self.review_busy = False
 
-    notebook = ttk.Notebook(outer)
-    notebook.grid(row=2, column=0, sticky='nsew', pady=(0, 12))
-    channel_tab = ttk.Frame(notebook, padding=10)
-    setup_tab = ttk.Frame(notebook, padding=10)
-    upload_tab = ttk.Frame(notebook, padding=10)
-    quality_tab = ttk.Frame(notebook, padding=10)
-    notebook.add(setup_tab, text='Telemetry Setup')
-    notebook.add(channel_tab, text='Channel health')
-    notebook.add(upload_tab, text='Upload recording')
-    notebook.add(quality_tab, text='Connection quality')
-    notebook.select(setup_tab)
-    setup_tab.columnconfigure(0, weight=1)
-    setup_tab.rowconfigure(4, weight=1)
+        window.title('Osprey Racing · Telemetry')
+        self.ui = Theme(window)
+        self.logo = brand(window, project / 'data/images/logo.png', self.ui.px(210))
+        self._header()
+        self._footer()
+        self.tabs = ttk.Notebook(window)
+        self.tabs.pack(fill='both', expand=True)
+        self.tabs.enable_traversal()
+        self.counts = {key: tk.StringVar(window, '0') for key in COUNTERS}
+        self.receiving = tk.StringVar(window)
+        self.strips = []
+        self._setup_tab(self._page('Telemetry Setup'))
+        self._health_tab(self._page('Channel health'))
+        self._upload_tab(self._page('Upload recording'))
+        self._quality_tab(self._page('Connection quality'))
+        self._dashboards()
 
-    quality_tab.columnconfigure(0, weight=1)
-    quality_tab.rowconfigure(3, weight=1)
-    ttk.Label(quality_tab, text='Connection quality', style='Title.TLabel').grid(row=0, column=0, sticky='w')
-    ttk.Label(quality_tab, text='After capture stops, review observed channel rates and receive gaps. '
-              'You can also select a completed recording from a previous run.', wraplength=700).grid(row=1, column=0, sticky='w', pady=(8, 12))
-    quality_controls = ttk.Frame(quality_tab)
-    quality_controls.grid(row=2, column=0, sticky='ew', pady=(0, 8))
-    choose_quality = ttk.Button(quality_controls, text='Choose completed recording…')
-    choose_quality.pack(side='left')
-    save_report = ttk.Button(quality_controls, text='Save report…', state='disabled')
-    save_report.pack(side='left', padx=(8, 0))
-    quality_status = tk.StringVar(value='Stop a session or choose a recording to see its summary.')
-    ttk.Label(quality_controls, textvariable=quality_status, wraplength=450).pack(side='left', padx=12)
-    quality_text = ScrolledText(quality_tab, height=14, wrap='none', state='disabled', font=('Menlo', 10))
-    quality_text.grid(row=3, column=0, sticky='nsew')
-    quality_results = queue.Queue()
-    report_results = queue.Queue()
-    quality_working = False
-    pending_quality = None
-    quality_path = None
-    report_working = False
+        window.protocol('WM_DELETE_WINDOW', self.close)
+        self.refresh_ports()
+        self.set_phase('idle')
+        self.tick()
+        self.window.after(100, self.poll)
 
-    upload_tab.columnconfigure(0, weight=1)
-    upload_tab.rowconfigure(3, weight=1)
-    ttk.Label(upload_tab, text='Upload a completed recording', style='Title.TLabel').grid(row=0, column=0, sticky='w')
-    ttk.Label(upload_tab, text='Choose a .jsonl file downloaded from Google Drive or synced with Drive for desktop. '
-              'The original session and timestamps are preserved.', wraplength=700).grid(row=1, column=0, sticky='w', pady=(8, 12))
-    upload_controls = ttk.Frame(upload_tab)
-    upload_controls.grid(row=2, column=0, sticky='ew', pady=(0, 12))
-    upload_controls.columnconfigure(0, weight=1)
-    upload_path = tk.StringVar(value='No recording selected')
-    selected_recording = None
-    ttk.Label(upload_controls, textvariable=upload_path, wraplength=650).grid(row=0, column=0, columnspan=2, sticky='w', pady=(0, 8))
-    choose_upload = ttk.Button(upload_controls, text='Choose recording…')
-    choose_upload.grid(row=1, column=0, sticky='w')
-    upload_button = ttk.Button(upload_controls, text='Upload to InfluxDB', state='disabled')
-    upload_button.grid(row=1, column=1, sticky='e')
-    upload_log_frame = ttk.LabelFrame(upload_tab, text='Upload log', padding=8)
-    upload_log_frame.grid(row=3, column=0, sticky='nsew')
-    upload_log = ScrolledText(upload_log_frame, height=10, wrap='word', state='disabled', font=('Menlo', 10))
-    upload_log.pack(fill='both', expand=True)
+    def _header(self):
+        ui = self.ui
+        bar = tk.Frame(self.window, bg=PANEL, padx=ui.edge, pady=ui.px(14))
+        bar.pack(fill='x')
+        if self.logo:
+            ui.label(bar, '', image=self.logo).pack(side='left')
+        else:
+            ui.label(bar, 'Osprey Racing', font=ui.title).pack(side='left')
+        tk.Frame(bar, bg=LINE, width=1, height=ui.px(32)).pack(side='left', padx=ui.pad)
+        ui.label(bar, 'CAN3', font=ui.title, color=BLUE).pack(side='left')
+        ui.label(bar, ' Telemetry', font=ui.title).pack(side='left')
+        self.action = ttk.Button(bar, width=16, command=self.session_action)
+        self.action.pack(side='right', padx=(ui.edge, 0))
+        self.elapsed = tk.StringVar(self.window, '00:00:00')
+        ui.label(bar, self.elapsed, font=ui.timer).pack(side='right', padx=(ui.gap, 0))
+        self.state_label = ui.label(bar, '', font=ui.caption)
+        self.state_label.pack(side='right')
 
-    fields = ttk.LabelFrame(setup_tab, text='Session', padding=14)
-    fields.grid(row=0, column=0, sticky='ew')
-    fields.columnconfigure(0, weight=1)
-    fields.columnconfigure(1, weight=1)
-    location = tk.StringVar(value='shop')
-    driver = tk.StringVar(value='no-driver')
-    selected_port = tk.StringVar()
-    preview = tk.StringVar()
-    ttk.Label(fields, text='Location').grid(row=0, column=0, sticky='w')
-    ttk.Label(fields, text='Driver').grid(row=0, column=1, sticky='w', padx=(16, 0))
-    location_entry = ttk.Entry(fields, textvariable=location)
-    location_entry.grid(row=1, column=0, sticky='ew', pady=(4, 12))
-    driver_entry = ttk.Entry(fields, textvariable=driver)
-    driver_entry.grid(row=1, column=1, sticky='ew', padx=(16, 0), pady=(4, 12))
-    ttk.Label(fields, text='Receiver serial port').grid(row=2, column=0, sticky='w')
-    ports = ttk.Combobox(fields, textvariable=selected_port, state='readonly')
-    ports.grid(row=3, column=0, columnspan=2, sticky='ew', pady=(4, 10))
-    ttk.Label(fields, text='Session name · Eastern time', style='Subtitle.TLabel').grid(row=4, column=0, columnspan=2, sticky='w')
-    ttk.Label(fields, textvariable=preview, wraplength=720).grid(row=5, column=0, columnspan=2, sticky='w', pady=(4, 0))
+    def _footer(self):
+        ui = self.ui
+        bar = tk.Frame(self.window, bg=PANEL, padx=ui.edge, pady=ui.px(11))
+        bar.pack(side='bottom', fill='x')
+        ui.label(bar, f'USB   /   {BAUD} baud', font=ui.mono, color=MUTED).pack(side='right')
+        self.status = ui.label(bar, 'Close Arduino Serial Monitor before starting a session.', color=MUTED)
+        self.status.pack(side='left', fill='x', expand=True, padx=(0, ui.gap))
+        self.status.bind('<Configure>', lambda event: self.status.configure(wraplength=event.width))
 
-    status_frame = ttk.Frame(setup_tab)
-    status_frame.grid(row=1, column=0, sticky='ew', pady=12)
-    docker_status = tk.StringVar(value='Docker: not checked')
-    port_status = tk.StringVar(value='Port: not checked')
-    ttk.Label(status_frame, textvariable=docker_status).pack(side='left')
-    ttk.Label(status_frame, textvariable=port_status).pack(side='left', padx=24)
-    status = tk.StringVar(value='Ready when you are. Close Arduino Serial Monitor before starting.')
-    status_label = ttk.Label(outer, textvariable=status, wraplength=750)
-    status_label.grid(row=3, column=0, sticky='w', pady=(0, 10))
+    def _page(self, title):
+        ui = self.ui
+        page = tk.Frame(self.tabs, bg=BG, padx=ui.edge, pady=ui.pad)
+        self.tabs.add(page, text=title)
+        return page
 
-    buttons = ttk.Frame(outer)
-    buttons.grid(row=4, column=0, sticky='ew', pady=(0, 12))
-    start = ttk.Button(buttons, text='Start session', style='Start.TButton')
-    start.pack(side='left')
-    stop = ttk.Button(buttons, text='Stop & save', state='disabled')
-    stop.pack(side='left', padx=(8, 18))
-    setup_buttons = ttk.Frame(setup_tab)
-    setup_buttons.grid(row=2, column=0, sticky='ew', pady=(0, 12))
-    check = ttk.Button(setup_buttons, text='Check setup')
-    check.pack(side='left')
-    refresh = ttk.Button(setup_buttons, text='Refresh ports')
-    refresh.pack(side='left', padx=8)
-    open_docker = ttk.Button(setup_buttons, text='Open Docker')
-    open_docker.pack(side='left')
+    def _dashboards(self):
+        # Keep both links in the free space to the right of the notebook tabs.
+        links = tk.Frame(self.window, bg=BG)
+        links.place(in_=self.tabs, relx=1, x=-self.ui.px(14), y=self.ui.px(6), anchor='ne')
+        self.dashboards = []
+        for key, title in [('live', 'Live dashboard'), ('recorded', 'Recorded runs')]:
+            button = ttk.Button(links, text=title + '  ↗', style='Link.TButton',
+                                command=lambda dashboard=key: self.open_dashboard(dashboard))
+            button.pack(side='left')
+            self.dashboards.append(button)
 
-    log_frame = ttk.LabelFrame(setup_tab, text='Receiver log', padding=8)
-    log_frame.grid(row=4, column=0, sticky='nsew', pady=(12, 0))
-    counters = tk.StringVar(value='Received 0    Written 0    Invalid 0    Dropped 0')
-    ttk.Label(channel_tab, textvariable=counters).pack(anchor='w', pady=(0, 6))
-    ttk.Label(log_frame, textvariable=counters).pack(anchor='w', pady=(0, 6))
-    channel_summary = tk.StringVar(value='Start a session to check all 27 channels.')
-    ttk.Label(channel_tab, textvariable=channel_summary).pack(anchor='w', pady=(4, 2))
-    ttk.Label(channel_tab, text='Receive Hz: last 5 seconds · stale after 2 seconds · raw values before scaling', style='Subtitle.TLabel').pack(anchor='w', pady=(0, 4))
-    table_frame = ttk.Frame(channel_tab)
-    table_frame.pack(fill='both', expand=True)
-    columns = ('id', 'channel', 'state', 'hz', 'age', 'count', 'raw')
-    channel_table = ttk.Treeview(table_frame, columns=columns, show='headings', height=10)
-    for key, title, width in zip(columns,
-            ('CAN ID', 'Channel', 'Status', 'Hz', 'Last seen', 'Frames', 'Raw U / S'),
-            (65, 190, 90, 45, 75, 60, 115)):
-        channel_table.heading(key, text=title)
-        channel_table.column(key, width=width, minwidth=40, stretch=key == 'channel')
-    scrollbar = ttk.Scrollbar(table_frame, orient='vertical', command=channel_table.yview)
-    channel_table.configure(yscrollcommand=scrollbar.set)
-    scrollbar.pack(side='right', fill='y')
-    channel_table.pack(side='left', fill='both', expand=True)
-    for tag, color in [('Receiving', '#dcfce7'), ('Stale', '#fef3c7'), ('No data', '#fee2e2'), ('Stopped', '#e2e8f0')]:
-        channel_table.tag_configure(tag, background=color, foreground='#111827')
-    for cid, channel in CHANNELS.items():
-        channel_table.insert('', 'end', iid=str(cid), values=(f'0x{cid:03X}', channel['name'], 'No data', '0.0', '—', 0, '—'), tags=('No data',))
-    health_rows = []
-    health_at = time.monotonic()
-    monitoring = False
+    def _metrics(self, page):
+        ui = self.ui
+        bar = ui.panel(page)
+        bar.pack(fill='x', pady=(0, ui.gap))
+        for col, key in enumerate(COUNTERS):
+            box = tk.Frame(bar, bg=PANEL)
+            box.grid(row=0, column=col, sticky='ew', padx=(ui.pad if col else 0, ui.pad))
+            bar.columnconfigure(col, weight=1, uniform='counter')
+            ui.label(box, key.upper(), color=MUTED, font=ui.caption).pack(anchor='w')
+            ui.label(box, self.counts[key], font=ui.metric, color=(BLUE, GREEN, AMBER, RED)[col]).pack(anchor='w')
+            tk.Frame(bar, bg=LINE, width=1).grid(row=0, column=col, sticky='nse')
+        box = tk.Frame(bar, bg=PANEL)
+        box.grid(row=0, column=4, padx=(ui.pad, 0), sticky='ew')
+        ui.label(box, 'LIVE CHANNELS', color=MUTED, font=ui.caption).pack(anchor='w')
+        ui.label(box, self.receiving, font=ui.metric).pack(side='left')
+        strip = tk.Canvas(box, bg=PANEL, width=ui.px(len(CHANNELS) * 5), height=ui.px(19),
+                          highlightthickness=0)
+        strip.pack(side='left', padx=(ui.gap, 0))
+        for i, cid in enumerate(CHANNELS):
+            strip.create_rectangle(ui.px(5*i), 0, ui.px(5*i + 3), ui.px(19), fill=LINE,
+                                   outline='', tags=f'channel{cid}')
+        self.strips.append(strip)
 
-    log = ScrolledText(log_frame, height=10, wrap='word', state='disabled', font=('Menlo', 10), bg='#111827', fg='#d1d5db', insertbackground='white')
-    log.pack(fill='both', expand=True)
-    recording = tk.StringVar(value='Local recording path will appear after capture starts.')
-    ttk.Label(outer, textvariable=recording, wraplength=750, style='Subtitle.TLabel').grid(row=5, column=0, sticky='w', pady=(8, 6))
-    links = ttk.LabelFrame(setup_tab, text='Grafana + InfluxDB', padding=10)
-    links.grid(row=3, column=0, sticky='ew')
-    services = ttk.Button(links, text='Start Grafana + InfluxDB')
-    services.pack(side='left')
-    live = ttk.Button(links, text='Live dashboard')
-    live.pack(side='left', padx=8)
-    recorded = ttk.Button(links, text='Recorded runs')
-    recorded.pack(side='left')
-    service_status = tk.StringVar(value='Not checked')
-    ttk.Label(links, textvariable=service_status, style='Subtitle.TLabel').pack(side='right', padx=8)
+    def _setup_tab(self, page):
+        ui = self.ui
+        self._metrics(page)
+        row = tk.Frame(page, bg=BG)
+        row.pack(fill='x', pady=(0, ui.gap))
+        row.columnconfigure(0, weight=11, uniform='setup')
+        row.columnconfigure(1, weight=10, uniform='setup')
+        fields = ui.panel(row)
+        fields.grid(row=0, column=0, sticky='nsew', padx=(0, ui.gap))
+        fields.columnconfigure((0, 1), weight=1, uniform='fields')
+        ui.label(fields, 'Session details', font=ui.title).grid(row=0, column=0, columnspan=2, sticky='w')
+        self.location = tk.StringVar(self.window, 'shop')
+        self.driver = tk.StringVar(self.window, 'no-driver')
+        self.entries = []
+        for col, (title, value) in enumerate([('Location', self.location), ('Driver', self.driver)]):
+            margin = (ui.px(7), 0) if col else (0, ui.px(7))
+            ui.label(fields, title, color=MUTED).grid(row=1, column=col, sticky='w', padx=margin,
+                                                     pady=(ui.px(10), ui.px(4)))
+            entry = ttk.Entry(fields, textvariable=value, width=1, font=ui.body)
+            entry.grid(row=2, column=col, sticky='ew', padx=margin)
+            value.trace_add('write', self.preview_name)
+            self.entries.append(entry)
+        ui.label(fields, 'Receiver serial port', color=MUTED).grid(
+            row=3, column=0, columnspan=2, sticky='w', pady=(ui.px(10), ui.px(4)))
+        self.ports = ttk.Combobox(fields, state='readonly', width=1, font=ui.body)
+        self.ports.grid(row=4, column=0, columnspan=2, sticky='ew')
+        self.ports.bind('<<ComboboxSelected>>', lambda _: self.indicate('port', 'Unchecked'))
+        ui.label(fields, 'Session name · Eastern time', color=MUTED).grid(
+            row=5, column=0, columnspan=2, sticky='w', pady=(ui.px(12), ui.px(5)))
+        self.preview = tk.StringVar(self.window)
+        ui.label(fields, self.preview, font=ui.mono, width=1).grid(row=6, column=0, columnspan=2, sticky='ew')
 
-    port_devices = {}
-    closing = False
+        systems = ui.panel(row)
+        systems.grid(row=0, column=1, sticky='nsew')
+        systems.columnconfigure(1, weight=1)
+        ui.label(systems, 'System status', font=ui.title).grid(row=0, column=0, columnspan=2, sticky='w')
+        self.check = ttk.Button(systems, text='Check setup', width=13, command=self.check_setup)
+        self.check.grid(row=0, column=2, sticky='e')
+        self.indicators = {}
+        self.system_buttons = []
+        for i, (key, title, action, callback) in enumerate([
+                ('port', 'USB receiver', 'Refresh ports', self.refresh_ports),
+                ('docker', 'Docker engine', 'Open Docker', self.launch_docker),
+                ('services', 'Grafana + InfluxDB', 'Start services', self.open_services)], 1):
+            systems.rowconfigure(i, weight=1)
+            tk.Frame(systems, bg=LINE, height=1).grid(row=i, column=0, columnspan=3, sticky='new',
+                                                      pady=(ui.px(6) if i == 1 else 0, 0))
+            ui.label(systems, title).grid(row=i, column=0, sticky='w')
+            self.indicators[key] = ui.label(systems, '●  Unchecked', color=MUTED)
+            self.indicators[key].grid(row=i, column=1, padx=ui.px(8))
+            button = ttk.Button(systems, text=action, width=13, command=callback)
+            button.grid(row=i, column=2, sticky='e')
+            self.system_buttons.append(button)
+        self.log = Log(page, ui, 'Receiver log', 'Receiver messages will appear here when capture starts.')
+        self.log.pack(fill='both', expand=True)
 
-    def refresh_ports():
+    def _health_tab(self, page):
+        ui = self.ui
+        self._metrics(page)
+        bar = tk.Frame(page, bg=BG)
+        bar.pack(fill='x', pady=(0, ui.px(10)))
+        self.channel_summary = tk.StringVar(self.window)
+        ui.label(bar, self.channel_summary, font=ui.title).pack(side='left')
+        self.filter = tk.StringVar(self.window)
+        search = ttk.Entry(bar, textvariable=self.filter, font=ui.body, width=18)
+        search.pack(side='right')
+        ui.label(bar, 'Filter channels', color=MUTED).pack(side='right', padx=ui.px(10))
+        self.filter.trace_add('write', self.render_health)
+        ui.label(page, f'Rates average {ChannelHealth.window:g} s   ·   Stale after {ChannelHealth.stale_after:g} s'
+                 '   ·   Raw values show unsigned / signed counts before scaling', color=MUTED).pack(
+                     side='bottom', anchor='w', pady=(ui.px(10), 0))
+        self.channel_table = ui.table(page, [('id', 'CAN ID', 90), ('channel', 'Channel', 190),
+            ('state', 'Status', 110), ('hz', 'Hz', 75), ('age', 'Last seen', 100),
+            ('count', 'Frames', 115), ('raw', 'Raw U / S', 155)])
+
+    def _upload_tab(self, page):
+        ui = self.ui
+        controls = ui.panel(page)
+        controls.pack(fill='x', pady=(0, ui.gap))
+        ui.label(controls, 'Upload a recording', font=ui.title).pack(anchor='w')
+        ui.label(controls, 'Import a completed JSONL file from Drive or this computer. '
+                 'InfluxDB keeps the original session and timestamps.', color=MUTED, wraplength=ui.px(790)).pack(
+                     anchor='w', pady=(ui.px(5), ui.gap))
+        self.upload_path = tk.StringVar(self.window, 'No recording selected')
+        self.choose_upload = ttk.Button(controls, text='Choose recording…', command=self.choose_recording)
+        self.choose_upload.pack(side='left')
+        self.upload = ttk.Button(controls, text='Upload to InfluxDB', style='Primary.TButton',
+                                 command=lambda: self.run(self.controller.upload_recording, self.selected_recording))
+        self.upload.pack(side='right')
+        ttk.Entry(controls, textvariable=self.upload_path, state='readonly', font=ui.mono,
+                  width=1).pack(side='left', fill='x', expand=True, padx=ui.gap)
+        self.upload_log = Log(page, ui, 'Upload log', 'Validation and upload results will appear here.')
+        self.upload_log.pack(fill='both', expand=True)
+
+    def _quality_tab(self, page):
+        ui = self.ui
+        controls = ui.panel(page)
+        controls.pack(fill='x', pady=(0, ui.gap))
+        bar = tk.Frame(controls, bg=PANEL)
+        bar.pack(fill='x', pady=(0, ui.px(10)))
+        ui.label(bar, 'Connection quality', font=ui.title).pack(side='left')
+        self.save_report = ttk.Button(bar, text='Save report…', style='Primary.TButton', command=self.save_run_report)
+        self.save_report.pack(side='right')
+        self.copy_summary = ttk.Button(bar, text='Copy summary', command=self.copy_quality)
+        self.copy_summary.pack(side='right', padx=ui.px(10))
+        self.choose_quality = ttk.Button(bar, text='Choose recording…', command=lambda: self.choose_recording(True))
+        self.choose_quality.pack(side='right')
+        self.quality_status = tk.StringVar(self.window, 'Stop a session or choose a completed JSONL recording to review reception.')
+        ui.label(controls, self.quality_status, color=MUTED, wraplength=ui.px(790)).pack(anchor='w')
+        self.details = tk.StringVar(self.window)
+        ui.label(page, self.details, font=ui.mono, color=BLUE, width=1).pack(fill='x', pady=(0, ui.px(10)))
+        ui.label(page, f'Rates cover the first to last CAN3 sample. Gaps include silence over {GAP_SECONDS:g} s '
+                 'at either end of that span.\nReceive gaps alone cannot establish packet loss or signal strength.',
+                 color=MUTED).pack(side='bottom', anchor='w', pady=(ui.px(10), 0))
+        self.quality_table = ui.table(page, [('id', 'CAN ID', 90), ('channel', 'Channel', 190),
+            ('count', 'Samples', 110), ('hz', 'Avg Hz', 95), ('gaps', 'Gaps', 95),
+            ('longest', 'Longest silence', 160)])
+
+    def message(self, text, color=TEXT):
+        self.status.configure(text=text, fg=color)
+
+    def indicate(self, key, value):
+        color = {'Ready': GREEN, 'Connected': GREEN, 'Available': GREEN, 'Starting…': BLUE,
+                 'No port': AMBER, 'Reconnecting': AMBER, 'Unavailable': RED}.get(value, MUTED)
+        if key == 'port':
+            self.connected = value == 'Connected'
+        self.indicators[key].configure(text='●  ' + value, fg=color)
+
+    def refresh_ports(self):
         try:
             from serial.tools.list_ports import comports
             found = list(comports())
         except ImportError:
-            status.set('Install serial support with: pip install -e ".[gui]"')
-            return
-        port_devices.clear()
-        for item in found:
-            if 'bluetooth' in (item.device + item.description).lower() or item.device.endswith('/cu.BLTH'):
-                continue
-            port_devices[f'{item.device} — {item.description}'] = item.device
-        values = list(port_devices)
-        previous = selected_port.get()
-        ports['values'] = values
-        selected_port.set(previous if previous in values else values[0] if values else '')
-        port_status.set('Port: select and check' if values else 'Port: no USB receiver detected')
+            self.message('Install serial support with pip install -e ".[gui]"', RED)
+            found = []
+        except OSError as error:
+            self.message(f'Could not list serial ports. {error}', RED)
+            found = []
+        self.devices = {f'{item.device} — {item.description}': item.device for item in found
+                        if 'bluetooth' not in (item.device + item.description).lower()
+                        and not item.device.endswith('/cu.BLTH')}
+        previous = self.ports.get()
+        self.ports.configure(values=list(self.devices))
+        self.ports.set(previous if previous in self.devices else next(iter(self.devices), 'Connect USB and refresh ports'))
+        self.indicate('port', 'Unchecked' if self.devices else 'No port')
 
-    def show_error(message):
-        status_label.configure(foreground='#b91c1c')
-        status.set(message)
-
-    def analyze_quality(path):
-        nonlocal quality_working, pending_quality, quality_path
-        if quality_working:
-            pending_quality = path
-            return
-        quality_working = True
-        quality_path = None
-        choose_quality.configure(state='disabled')
-        save_report.configure(state='disabled')
-        quality_status.set('Analyzing recording…')
-        def work():
+    def preview_name(self, *_):
+        if self.phase == 'idle':
             try:
-                result = format_connection(summarize_connection(path))
-                quality_results.put((True, result, path))
-            except (OSError, ValueError, KeyError, TypeError, StopIteration) as error:
-                quality_results.put((False, f'Could not analyze recording: {error}', path))
-            except Exception as error:
-                quality_results.put((False, f'Could not analyze recording ({type(error).__name__}).', path))
-        threading.Thread(target=work, daemon=True).start()
+                self.preview.set(session_name(self.location.get(), self.driver.get()))
+            except SetupError:
+                self.preview.set('Use letters, numbers and hyphens.')
 
-    def choose_quality_recording():
-        path = filedialog.askopenfilename(parent=window, title='Choose a completed recording',
-                                          filetypes=[('Telemetry recordings', '*.jsonl'), ('All files', '*')])
-        if path:
-            analyze_quality(path)
+    def run(self, operation, *args):
+        try:
+            operation(*args)
+        except SetupError as error:
+            self.message(str(error), RED)
+            return False
+        self.set_phase('checking')
+        self.message('Checking setup…')
+        return True
 
-    def save_run_report():
-        nonlocal report_working
-        source = quality_path
-        if not source:
+    def session_action(self):
+        if self.phase != 'idle':
+            self.stop_session()
             return
-        target = filedialog.asksaveasfilename(parent=window, title='Save post-run report',
-                    defaultextension='.html', initialfile=Path(source).stem + '-report.html',
-                    filetypes=[('HTML report', '*.html')])
-        if not target:
-            return
-        if Path(target).suffix.lower() != '.html' or Path(target).resolve() == Path(source).resolve():
-            quality_status.set('Choose a separate file ending in .html for the report.')
-            return
-        report_working = True
-        save_report.configure(state='disabled')
-        choose_quality.configure(state='disabled')
-        quality_status.set('Preparing report…')
-        def work():
-            try:
-                html = build_report(source)
-                Path(target).write_text(html, encoding='utf-8')
-                report_results.put((True, f'Report saved: {target}'))
-            except (OSError, ValueError, KeyError, TypeError, StopIteration) as error:
-                report_results.put((False, f'Could not save report: {error}'))
-            except Exception as error:
-                report_results.put((False, f'Could not save report ({type(error).__name__}).'))
-        threading.Thread(target=work, daemon=True).start()
+        if self.run(self.controller.start, self.devices.get(self.ports.get(), ''), BAUD,
+                    self.location.get(), self.driver.get()):
+            self.health.clear()
+            self.elapsed.set('00:00:00')
+            self.log.path.set('')
+            for count in self.counts.values():
+                count.set('0')
+            self.render_health()
 
-    def choose_recording():
-        nonlocal selected_recording
-        path = filedialog.askopenfilename(parent=window, title='Choose a completed recording',
-                                          filetypes=[('Telemetry recordings', '*.jsonl'), ('All files', '*')])
-        if path:
-            selected_recording = path
-            upload_path.set(path)
-            upload_button.configure(state='normal')
+    def check_setup(self):
+        self.run(self.controller.check, self.devices.get(self.ports.get(), ''), BAUD)
 
-    def upload_recording():
-        try:
-            controller.upload_recording(selected_recording)
-            status_label.configure(foreground='')
-            set_state('checking')
-        except SetupError as error:
-            show_error(str(error))
+    def open_services(self, dashboard=None):
+        self.run(self.controller.start_services, dashboard)
 
-    def inputs():
-        return port_devices.get(selected_port.get(), ''), 115200
-
-    def begin():
-        nonlocal health_rows, monitoring
-        try:
-            device, speed = inputs()
-            session_name(location.get(), driver.get())
-            controller.start(device, speed, location.get(), driver.get())
-            health_rows = []
-            monitoring = False
-            render_health()
-            counters.set('Received 0    Written 0    Invalid 0    Dropped 0')
-            recording.set('Waiting for the receiver to create its recording…')
-            status_label.configure(foreground='')
-            set_state('checking')
-        except SetupError as error:
-            show_error(str(error))
-
-    def check_setup():
-        try:
-            controller.check(*inputs())
-            status_label.configure(foreground='')
-            set_state('checking')
-        except SetupError as error:
-            show_error(str(error))
-
-    def open_services(dashboard=None):
-        try:
-            controller.start_services(dashboard)
-            status_label.configure(foreground='')
-            set_state('checking')
-        except SetupError as error:
-            show_error(str(error))
-
-    def open_dashboard(dashboard):
-        if controller.active:
-            # During capture the services are already running; leave the receiver alone.
-            controller.open_dashboard(dashboard)
+    def open_dashboard(self, dashboard):
+        if self.phase == 'recording':
+            self.controller.open_dashboard(dashboard)
         else:
-            open_services(dashboard)
+            self.open_services(dashboard)
 
-    def stop_session():
+    def stop_session(self):
         try:
-            controller.stop()
+            self.controller.stop()
         except OSError:
-            show_error('Could not request stop. Keep this window open and check the receiver log.')
+            self.closing = False
+            self.message('Could not request stop. Keep this window open and check the receiver log.', RED)
 
-    def launch_docker():
+    def launch_docker(self):
         try:
             if sys.platform == 'darwin':
                 subprocess.Popen(['/usr/bin/open', '-a', 'Docker'])
@@ -347,208 +336,286 @@ def main(root=None):
                 path = Path(os.environ.get('ProgramFiles', 'C:/Program Files')) / 'Docker/Docker/Docker Desktop.exe'
                 subprocess.Popen([str(path)])
             else:
-                status.set('Start the Docker engine using your system tools, then check setup again.')
+                self.message('Start the Docker engine using your system tools, then check setup again.')
                 return
-            status.set('Docker Desktop requested. Wait for its engine, then check setup or start.')
+            self.message('Docker Desktop requested. Wait for its engine, then check setup or start.')
         except OSError:
-            show_error('Could not open Docker Desktop. Open it manually, then retry.')
+            self.message('Could not open Docker Desktop. Open it manually, then retry.', RED)
 
-    def set_state(state):
-        busy = state != 'idle'
-        for widget in [start, check, refresh, location_entry, driver_entry]:
-            widget.configure(state='disabled' if busy else 'normal')
-        services.configure(state='disabled' if busy else 'normal')
-        choose_upload.configure(state='disabled' if busy else 'normal')
-        choose_quality.configure(state='disabled' if busy or quality_working or report_working else 'normal')
-        save_report.configure(state='normal' if not busy and not quality_working and not report_working and quality_path else 'disabled')
-        upload_button.configure(state='normal' if not busy and selected_recording else 'disabled')
-        for button in (live, recorded):
-            button.configure(state='normal' if state in ('idle', 'recording') else 'disabled')
-        ports.configure(state='disabled' if busy else 'readonly')
-        stop.configure(state='normal' if busy and state != 'stopping' else 'disabled')
-        stop.configure(text='Stop & save' if state in ('recording', 'stopping') else 'Cancel')
+    def set_phase(self, phase):
+        self.phase = phase
+        idle = phase == 'idle'
+        recording = phase == 'recording'
+        if recording:
+            self.started = time.monotonic()
+        elif idle and self.started is not None:
+            self.update_time()
+            self.started = None
+            self.indicate('port', 'Stopped')
+        text, style, color = {
+            'idle': ('▶   Start session', 'Primary.TButton', MUTED),
+            'recording': ('■   Stop & save', 'Stop.TButton', GREEN),
+            'stopping': ('Stopping…', 'TButton', AMBER),
+        }.get(phase, ('Cancel', 'TButton', AMBER))
+        self.state_label.configure(text='●  ' + phase.upper(), fg=color)
+        self.action.configure(text=text, style=style,
+                              state='disabled' if phase == 'stopping' else 'normal')
+        for widget in (*self.entries, *self.system_buttons, self.check, self.choose_upload):
+            widget.configure(state='normal' if idle else 'disabled')
+        self.ports.configure(state='readonly' if idle else 'disabled')
+        self.upload.configure(state='normal' if idle and self.selected_recording else 'disabled')
+        for button in self.dashboards:
+            button.configure(state='normal' if idle or recording else 'disabled')
+        self.review_controls()
+        self.render_health()
 
-    def render_health():
-        rows = {row['can_id']: row for row in health_rows}
-        fresh = stale = missing = 0
+    def update_time(self):
+        seconds = int(time.monotonic() - self.started)
+        self.elapsed.set(f'{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}')
+
+    def tick(self):
+        self.preview_name()
+        if self.started is not None:
+            self.update_time()
+            self.render_health()
+        self.window.after(500, self.tick)
+
+    def render_health(self, *_):
+        live = self.started is not None
+        elapsed = max(0, time.monotonic() - self.health_at)
+        fresh = stale = 0
+        query = self.filter.get().lower().strip()
+        table = self.channel_table
+        visible = []
         for cid, channel in CHANNELS.items():
-            row = rows.get(cid)
-            age = None if row is None or row['age'] is None else row['age'] + max(0, time.monotonic() - health_at)
+            row = self.health.get(cid, {})
+            age = row.get('age')
+            if age is not None and live:
+                age += elapsed
             if age is None:
-                state = 'No data'
-                missing += 1
-            elif not monitoring:
-                state = 'Stopped'
+                state, color = 'No data', RED if live else LINE
+            elif not live:
+                state, color = 'Stopped', LINE
             elif age > ChannelHealth.stale_after:
-                state = 'Stale'
+                state, color = 'Stale', AMBER
                 stale += 1
             else:
-                state = 'Receiving'
+                state, color = 'Receiving', GREEN
                 fresh += 1
-            raw = '—' if row is None or row['raw'] is None else f"{row['raw'][0]} / {row['raw'][1]}"
-            hz = row['hz'] if row and monitoring and age is not None and age < 5 else 0
-            channel_table.item(str(cid), values=(f'0x{cid:03X}', channel['name'], state, f'{hz:.1f}',
-                '—' if age is None else f'{age:.1f}s', row['count'] if row else 0, raw), tags=(state,))
-        if monitoring:
-            channel_summary.set(f'{fresh}/27 receiving · {stale} stale · {missing} not seen')
+            for strip in self.strips:
+                strip.itemconfigure(f'channel{cid}', fill=color)
+            raw = row.get('raw')
+            hz = row['hz'] if live and age is not None and age < ChannelHealth.window else 0
+            values = (f'0x{cid:03X}', channel['name'], state, f'{hz:.1f}',
+                      '—' if age is None else f'{age:.1f}s', row.get('count', 0),
+                      '—' if raw is None else f'{raw[0]} / {raw[1]}')
+            item = str(cid)
+            if not table.exists(item):
+                table.insert('', 'end', iid=item)
+            table.item(item, values=values, tags=(state if live else 'Stopped',))
+            if query in ' '.join(values[:3]).lower():
+                visible.append(item)
+        table.set_children('', *visible)
+        total = len(CHANNELS)
+        self.receiving.set(f'{fresh} / {total}')
+        if not visible:
+            self.channel_summary.set('No matching channels')
+        elif live:
+            self.channel_summary.set(f'{fresh} receiving   ·   {stale} stale   ·   {total - fresh - stale} unseen')
+        elif self.health:
+            self.channel_summary.set('Capture stopped · Last session')
         else:
-            channel_summary.set('Capture stopped · last session counts retained' if health_rows else 'Start a session to check all 27 channels.')
+            self.channel_summary.set(f'Waiting for capture · {total} channels')
 
-    def health_tick():
-        render_health()
-        window.after(500, health_tick)
-
-    def append_log(line):
-        nonlocal health_rows, health_at
+    def append_log(self, line):
         if line.startswith('CHANNEL_HEALTH '):
             try:
-                health_rows = json.loads(line.split(' ', 1)[1])
-                health_at = time.monotonic()
-                render_health()
+                rows = json.loads(line.split(' ', 1)[1])
+                self.health = {row['can_id']: row for row in rows}
+                self.health_at = time.monotonic()
+                self.render_health()
                 return
-            except (ValueError, TypeError, KeyError):
-                line = 'Could not read channel health update.'
-        log.configure(state='normal')
-        log.insert('end', line + '\n')
-        if int(log.index('end-1c').split('.')[0]) > 500:
-            log.delete('1.0', '100.0')
-        log.see('end')
-        log.configure(state='disabled')
+            except (ValueError, TypeError, KeyError, IndexError):
+                self.health = {}
+                line = 'WARNING  Could not read channel health update.'
+        self.log.append(line)
         if 'Local recording: ' in line:
-            recording.set('Recording: ' + line.split('Local recording: ', 1)[1])
+            self.log.path.set(line.split('Local recording: ', 1)[1])
         if 'USB connected:' in line:
-            port_status.set('Port: connected')
-            if not controller.cancel.is_set():
-                status.set('Receiver connected; waiting for telemetry…')
+            self.indicate('port', 'Connected')
+            if not self.controller.cancel.is_set():
+                self.message('Receiver connected. Waiting for telemetry…')
         elif 'USB unavailable' in line:
-            port_status.set('Port: reconnecting')
-            if not controller.cancel.is_set():
-                status.set('Receiver disconnected; waiting for the selected USB port to return.')
-        counts = dict(re.findall(r'(received|written|invalid|dropped)=(\d+)', line, re.I))
-        counts = {key.lower(): value for key, value in counts.items()}
-        if len(counts) == 4:
-            counters.set(f'Received {counts["received"]}    Written {counts["written"]}    Invalid {counts["invalid"]}    Dropped {counts["dropped"]}')
-            if not controller.cancel.is_set() and int(counts['written']):
-                status.set('Recording telemetry to InfluxDB and the local recovery file.')
-        if 'Drive copy failed:' in line or 'InfluxDB write rejected' in line:
-            show_error(line.split('ERROR ', 1)[-1])
-        if 'unwritten queued points=' in line:
-            pending = int(line.rsplit('=', 1)[1])
-            if pending:
-                append_log(f'NOTE: {pending} buffered points may need replay from the local recording.')
+            self.indicate('port', 'Reconnecting')
+            if not self.controller.cancel.is_set():
+                self.message('Receiver disconnected. Waiting for the selected USB port to return.', AMBER)
+        counts = {key.lower(): value for key, value in COUNTER_PATTERN.findall(line)}
+        if len(counts) == len(COUNTERS):
+            for key, value in counts.items():
+                self.counts[key].set(value)
+            if self.connected and not self.controller.cancel.is_set() and int(counts['written']):
+                self.message('Recording to InfluxDB and the local recovery file.', GREEN)
+        if 'ERROR ' in line:
+            self.message(line.split('ERROR ', 1)[1], RED)
+        pending = re.search(r'unwritten queued points=(\d+)', line)
+        if pending and int(pending[1]):
+            self.log.append(f'WARNING  {pending[1]} buffered points may need replay from the local recording.')
 
-    def poll():
-        nonlocal monitoring, quality_working, pending_quality, quality_path, report_working
-        try:
-            while True:
-                kind, value = controller.events.get_nowait()
-                if kind == 'state':
-                    if value == 'recording':
-                        monitoring = True
-                    elif value == 'idle':
-                        monitoring = False
-                    set_state(value)
-                    render_health()
-                elif kind == 'status':
-                    status.set(value)
-                elif kind == 'error':
-                    show_error(value)
-                    append_log('ERROR: ' + value)
-                elif kind == 'warning':
-                    status_label.configure(foreground='#b45309')
-                    status.set(value)
-                    append_log('WARNING: ' + value)
-                elif kind == 'docker':
-                    docker_status.set('Docker: ' + value.lower())
-                elif kind == 'services':
-                    service_status.set(value)
-                elif kind == 'dashboard_url':
-                    webbrowser.open(value)
-                elif kind == 'port':
-                    port_status.set('Port: ' + value.lower())
-                elif kind == 'session':
-                    preview.set(value)
-                elif kind == 'log':
-                    append_log(value)
-                elif kind == 'upload_log':
-                    upload_log.configure(state='normal')
-                    upload_log.insert('end', value + '\n')
-                    upload_log.see('end')
-                    upload_log.configure(state='disabled')
-                elif kind == 'recording_closed':
-                    analyze_quality(value)
-        except queue.Empty:
-            pass
-        try:
-            while True:
-                success, value, path = quality_results.get_nowait()
-                quality_working = False
-                quality_path = path if success else None
-                choose_quality.configure(state='disabled' if controller.active or report_working else 'normal')
-                save_report.configure(state='normal' if success and not controller.active and not report_working else 'disabled')
-                quality_status.set('Summary ready.' if success else value)
-                quality_text.configure(state='normal')
-                quality_text.delete('1.0', 'end')
-                if success:
-                    quality_text.insert('1.0', value)
-                quality_text.configure(state='disabled')
-                if pending_quality is not None:
-                    path, pending_quality = pending_quality, None
-                    analyze_quality(path)
-        except queue.Empty:
-            pass
-        try:
-            while True:
-                success, value = report_results.get_nowait()
-                report_working = False
-                quality_status.set(value)
-                choose_quality.configure(state='disabled' if controller.active or quality_working else 'normal')
-                save_report.configure(state='normal' if quality_path and not controller.active and not quality_working else 'disabled')
-        except queue.Empty:
-            pass
-        if closing and not controller.active:
-            window.destroy()
+    def choose_recording(self, review=False):
+        path = filedialog.askopenfilename(parent=self.window, title='Choose a completed recording',
+                    filetypes=[('Telemetry recordings', '*.jsonl'), ('All files', '*')])
+        if not path:
             return
-        window.after(100, poll)
-
-    def update_preview():
-        if not controller.active:
-            try:
-                preview.set(session_name(location.get(), driver.get()))
-            except SetupError:
-                preview.set('Use letters, numbers and hyphens for location and driver.')
-        window.after(1000, update_preview)
-
-    def close():
-        nonlocal closing
-        if controller.active:
-            closing = True
-            stop_session()
+        if review:
+            self.analyze_quality(path)
         else:
-            window.destroy()
+            self.selected_recording = path
+            self.upload_path.set(path)
+            self.upload.configure(state='normal')
 
-    start.configure(command=begin)
-    stop.configure(command=stop_session)
-    check.configure(command=check_setup)
-    refresh.configure(command=refresh_ports)
-    open_docker.configure(command=launch_docker)
-    services.configure(command=open_services)
-    live.configure(command=lambda: open_dashboard('live'))
-    recorded.configure(command=lambda: open_dashboard('recorded'))
-    choose_upload.configure(command=choose_recording)
-    upload_button.configure(command=upload_recording)
-    choose_quality.configure(command=choose_quality_recording)
-    save_report.configure(command=save_run_report)
-    window.protocol('WM_DELETE_WINDOW', close)
-    refresh_ports()
-    update_preview()
-    health_tick()
-    window.after(100, poll)
+    def review_controls(self):
+        available = self.phase == 'idle' and not self.review_busy
+        self.choose_quality.configure(state='normal' if available else 'disabled')
+        for widget in (self.save_report, self.copy_summary):
+            widget.configure(state='normal' if available and self.summary else 'disabled')
+
+    def analyze_quality(self, path):
+        if self.review_busy:
+            self.pending_quality = path
+            return
+        self.quality_path = self.summary = None
+        self.details.set('')
+        self.quality_table.delete(*self.quality_table.get_children())
+        self.quality_status.set(f'Analyzing {Path(path).name}…')
+        self.review_task('analyze recording', path, lambda: summarize_connection(path))
+
+    def save_run_report(self):
+        source = self.quality_path
+        if not source:
+            return
+        target = filedialog.asksaveasfilename(parent=self.window, title='Save post-run report',
+                    defaultextension='.html', initialfile=Path(source).stem + '-report.html',
+                    filetypes=[('HTML report', '*.html')])
+        if not target:
+            return
+        if Path(target).suffix.lower() != '.html' or Path(target).resolve() == Path(source).resolve():
+            self.quality_status.set('Choose a separate file ending in .html for the report.')
+            return
+
+        def save():
+            Path(target).write_text(build_report(source), encoding='utf-8')
+
+        self.quality_status.set('Preparing report…')
+        self.review_task('save report', target, save)
+
+    def review_task(self, action, path, work):
+        self.review_busy = True
+        self.review_controls()
+
+        def worker():
+            try:
+                result = work()
+            except Exception as error:
+                self.controller.emit('review_error', f'Could not {action}. {error}')
+            else:
+                self.controller.emit('review_done', (path, result))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def show_summary(self, path, summary):
+        self.quality_path = path
+        self.summary = summary
+        rows = summary['channels']
+        seen = sum(bool(row['count']) for row in rows.values())
+        self.quality_status.set(Path(path).name)
+        self.details.set(f"{summary['duration_seconds']:.1f} s observed   /   {seen} of {len(rows)} channels seen"
+                         f"   /   {summary['source']}   /   {summary['session']}")
+        for cid, row in rows.items():
+            rate = '—' if row['rate_hz'] is None else f"{row['rate_hz']:.2f}"
+            gap = '—' if row['longest_seconds'] is None else f"{row['longest_seconds']:.1f} s"
+            tag = 'No data' if not row['count'] else 'Stale' if row['gaps'] else 'Receiving'
+            self.quality_table.insert('', 'end', tags=(tag,), values=(
+                f'0x{cid:03X}', CHANNELS[cid]['name'], row['count'] or 'No data', rate,
+                '—' if row['gaps'] is None else row['gaps'], gap))
+
+    def copy_quality(self):
+        self.window.clipboard_clear()
+        self.window.clipboard_append(format_connection(self.summary))
+        self.message('Connection summary copied to the clipboard.')
+
+    def handle_event(self, kind, value):
+        if kind == 'state':
+            self.set_phase(value)
+        elif kind == 'status':
+            self.message(value)
+        elif kind in ('error', 'warning'):
+            self.message(value, RED if kind == 'error' else AMBER)
+            self.log.append(kind.upper() + '  ' + value)
+        elif kind in self.indicators:
+            self.indicate(kind, value)
+        elif kind == 'dashboard_url':
+            webbrowser.open(value)
+        elif kind == 'session':
+            self.preview.set(value)
+        elif kind == 'log':
+            self.append_log(value)
+        elif kind == 'upload_log':
+            self.upload_log.append(value)
+        elif kind == 'recording_closed':
+            if not self.closing:
+                self.analyze_quality(value)
+        elif kind in ('review_done', 'review_error'):
+            self.review_busy = False
+            if kind == 'review_error':
+                self.quality_status.set(value)
+            else:
+                path, summary = value
+                if summary is None:
+                    self.quality_status.set(f'Report saved to {path}')
+                else:
+                    self.show_summary(path, summary)
+            self.review_controls()
+            if self.pending_quality and not self.closing:
+                path, self.pending_quality = self.pending_quality, None
+                self.analyze_quality(path)
+
+    def poll(self):
+        # Yield to Tk between bursts, including during a stream of receiver errors.
+        for _ in range(100):
+            try:
+                event = self.controller.events.get_nowait()
+            except queue.Empty:
+                break
+            self.handle_event(*event)
+        if self.closing and not self.controller.active and not self.review_busy:
+            self.window.destroy()
+            return
+        self.window.after(100, self.poll)
+
+    def close(self):
+        if self.controller.active or self.review_busy:
+            self.closing = True
+            if self.controller.active:
+                self.stop_session()
+        else:
+            self.window.destroy()
+
+
+def main(root=None):
+    if os.name == 'nt':
+        # Give the launcher its own taskbar identity instead of grouping it with Python.
+        import ctypes
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('OspreyRacing.Telemetry')
+        except (AttributeError, OSError):
+            pass
+    window = tk.Tk()
+    app = TelemetryApp(window, Path(root) if root else Path(__file__).resolve().parents[3])
     try:
         window.mainloop()
     finally:
-        if controller.active:
-            controller.stop()
+        if app.controller.active:
+            app.controller.stop()
 
 
 if __name__ == '__main__':

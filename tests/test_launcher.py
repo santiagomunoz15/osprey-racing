@@ -103,6 +103,7 @@ class LauncherTests(unittest.TestCase):
             health.assert_not_called()
         events = list(controller.events.queue)
         self.assertTrue(any(kind == 'error' for kind, value in events))
+        self.assertIn(('services', 'Unavailable'), events)
         self.assertFalse(any(kind == 'dashboard_url' for kind, value in events))
 
     def test_recorded_dashboard_during_capture_does_not_block_or_change_capture(self):
@@ -195,6 +196,7 @@ class LauncherTests(unittest.TestCase):
             port.assert_not_called()
             spawn.assert_not_called()
         self.assertIn(('error', 'Docker is not ready'), list(controller.events.queue))
+        self.assertIn(('docker', 'Unavailable'), list(controller.events.queue))
 
     def test_only_one_operation_and_stop_marker(self):
         controller = launcher.SessionController(ROOT)
@@ -208,6 +210,21 @@ class LauncherTests(unittest.TestCase):
             controller.stop()
             self.assertTrue(marker.exists())
             self.assertTrue(controller.cancel.is_set())
+
+    def test_cancel_during_docker_check_leaves_receiver_alone(self):
+        controller = launcher.SessionController(ROOT)
+        def cancel_check(root):
+            controller.stop()
+            return 'docker'
+        with patch.object(launcher, 'check_docker', side_effect=cancel_check), \
+             patch.object(launcher, 'check_port') as port, patch.object(controller, '_start_services') as services:
+            controller.start('COM5', 115200, 'shop', 'no-driver')
+            controller.worker.join(3)
+        port.assert_not_called()
+        services.assert_not_called()
+        events = list(controller.events.queue)
+        self.assertIn(('status', 'Operation cancelled.'), events)
+        self.assertEqual(events[-1], ('state', 'idle'))
 
     def test_stop_finishes_replayable_recording_and_drive_copy(self):
         with tempfile.TemporaryDirectory() as temporary:

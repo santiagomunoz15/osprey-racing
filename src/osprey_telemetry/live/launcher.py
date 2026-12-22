@@ -144,13 +144,31 @@ class SessionController:
                 self.uploading = False
             self.emit('state', 'idle')
 
+    def _check_docker(self):
+        try:
+            docker = check_docker(self.root)
+        except SetupError:
+            self.emit('docker', 'Unavailable')
+            self.emit('services', 'Unchecked')
+            raise
+        self.emit('docker', 'Ready')
+        return docker
+
+    def _check_port(self, port, baud):
+        try:
+            check_port(port, baud)
+        except SetupError:
+            self.emit('port', 'Unavailable' if port else 'No port')
+            raise
+        self.emit('port', 'Available')
+
     def _preflight(self, port, baud):
         self.emit('state', 'checking')
         self.emit('status', 'Checking Docker and the receiver port…')
-        docker = check_docker(self.root)
-        self.emit('docker', 'Ready')
-        check_port(port, baud)
-        self.emit('port', 'Available')
+        docker = self._check_docker()
+        if self.cancel.is_set():
+            return docker
+        self._check_port(port, baud)
         self._check_configuration(docker)
         return docker
 
@@ -178,6 +196,14 @@ class SessionController:
         self.emit('state', 'preparing')
         self.emit('status', 'Starting InfluxDB and Grafana…')
         self.emit('services', 'Starting…')
+        try:
+            self._launch_services(docker, include_grafana)
+        except SetupError:
+            self.emit('services', 'Unavailable')
+            raise
+        self.emit('services', 'Unchecked' if self.cancel.is_set() else 'Ready')
+
+    def _launch_services(self, docker, include_grafana):
         result = command([docker, 'compose', 'up', '-d', 'influxdb', 'grafana'], self.root, timeout=90)
         if result.returncode:
             raise SetupError('Telemetry services could not start. Check Docker Desktop and the setup guide.')
@@ -187,8 +213,6 @@ class SessionController:
         self._wait_for_service('InfluxDB', health)
         if include_grafana and not self.cancel.is_set():
             self._wait_for_service('Grafana', 'http://127.0.0.1:3000/api/health')
-        if not self.cancel.is_set():
-            self.emit('services', 'Ready')
 
     def start_services(self, dashboard=None):
         """Start the viewing stack without touching serial or creating a run."""
@@ -196,8 +220,7 @@ class SessionController:
             raise SetupError('Choose the live or recorded dashboard.')
         def work():
             self.emit('state', 'checking')
-            docker = check_docker(self.root)
-            self.emit('docker', 'Ready')
+            docker = self._check_docker()
             self._check_configuration(docker)
             if self.cancel.is_set():
                 return
@@ -249,8 +272,7 @@ class SessionController:
             self.emit('state', 'checking')
             self.emit('upload_log', f'Selected: {path}')
             self.emit('status', 'Preparing to upload the recording…')
-            docker = check_docker(self.root)
-            self.emit('docker', 'Ready')
+            docker = self._check_docker()
             self._check_configuration(docker)
             if self.cancel.is_set():
                 self.emit('status', 'Upload cancelled before writing any points.')
@@ -296,7 +318,7 @@ class SessionController:
             if self.cancel.is_set():
                 return
             # Recheck just before opening: another application may have claimed the port.
-            check_port(port, baud)
+            self._check_port(port, baud)
             name = session_name(location, driver)
             with tempfile.TemporaryDirectory(prefix='osprey-session-') as temporary:
                 marker = Path(temporary) / 'stop'
@@ -341,5 +363,6 @@ class SessionController:
                 marker.touch()  # Cooperative stop works without a Windows console signal.
             elif self.uploading and process is not None and process.poll() is None:
                 process.terminate()
-        self.emit('state', 'stopping')
-        self.emit('status', 'Stopping the current operation…')
+            # Queue the transition before the worker can acquire the lock and emit idle.
+            self.emit('state', 'stopping')
+            self.emit('status', 'Stopping the current operation…' if process is not None else 'Operation cancelled.')

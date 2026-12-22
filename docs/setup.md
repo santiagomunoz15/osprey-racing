@@ -50,7 +50,9 @@ Windows/macOS installers include Tk support. Homebrew Python needs its matching
 Tk package; for Python 3.12, run `brew install python-tk@3.12`. On Linux, install
 your distribution's Tkinter package for the selected Python version.
 
-Launch with `python scripts/telemetry-gui.py`. On macOS, double-clicking
+Launch with `python scripts/telemetry-gui.py`. The launcher uses the team
+wordmark in [logo.png](../data/images/logo.png) and its bird for the window
+icon on supported desktops. On macOS, double-clicking
 `Telemetry.command` uses the checkout's `.venv` automatically and closes its
 dedicated Terminal window after a clean GUI exit. Terminal windows containing
 other tabs remain open. macOS may request permission to control Terminal on first use.
@@ -79,8 +81,8 @@ docker compose config --quiet
 docker compose up -d influxdb grafana
 ```
 
-The GUI's **Open Docker** button can open Docker Desktop. Its **Start Grafana +
-InfluxDB** button starts both services without opening a serial port or starting
+The GUI's **Open Docker** button can open Docker Desktop. Its **Start services**
+button starts Grafana and InfluxDB without opening a serial port or starting
 a capture session. The **Live dashboard** and **Recorded runs** buttons also
 start the services when idle and open the selected dashboard after readiness
 checks. Docker's engine must be running before those checks succeed.
