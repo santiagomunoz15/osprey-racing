@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -7,6 +8,15 @@ from osprey_telemetry.live.can3 import CHANNELS
 from osprey_telemetry.live.usb_receiver import make_point
 
 class CAN3Tests(unittest.TestCase):
+    def test_firmware_channel_ids_match_receiver_in_order(self):
+        firmware = Path(__file__).resolve().parents[1] / 'firmware'
+        for sketch, array in [('can3_stream', 'channelIds'), ('can3_diagnostic', 'channels')]:
+            with self.subTest(sketch=sketch):
+                code = (firmware / sketch / f'{sketch}.ino').read_text(encoding='utf-8')
+                declaration = code.split(array + '[] = {', 1)[1].split('};', 1)[0]
+                ids = [int(value, 16) for value in re.findall(r'0x[0-9a-fA-F]+', declaration)]
+                self.assertEqual(ids, list(CHANNELS))
+
     def test_all_ids_preserve_byte_order(self):
         self.assertEqual(set(CHANNELS), {int(str(i), 16) for i in range(1, 28)})
         self.assertEqual(CHANNELS[0x22]["key"], "throttle")

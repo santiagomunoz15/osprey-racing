@@ -1,4 +1,4 @@
-"""Read ESP32 USB messages and batch brake/throttle measurements into InfluxDB."""
+"""Record ESP32 CAN3 and legacy USB messages and upload batches to InfluxDB."""
 from .recording import Recording
 import argparse
 import logging
@@ -151,12 +151,14 @@ def collect(args, inbox, stop, stats, recording=None):
             LOG.error("Upload queue full; locally saved measurements skipped for upload=%d", stats["dropped"])
 
     if args.simulate:
+        from .can3 import CHANNELS
+        channel_ids = tuple(CHANNELS) if getattr(args, "protocol", "legacy") == "can3" else ()
         deadline = time.monotonic()
         for index in range(args.samples):
             if stop.is_set():
                 break
-            if getattr(args, "protocol", "legacy") == "can3":
-                accept(json.dumps({"can_id": int(str(index % 27 + 1), 16), "data": f"{index % 65536:04x}"}))
+            if channel_ids:
+                accept(json.dumps({"can_id": channel_ids[index % len(channel_ids)], "data": f"{index % 65536:04x}"}))
             else:
                 accept(f"Received Data -> Brake Pressure: {index % 20 / 10} | Throttle: {index % 101}%")
             report_health()
@@ -266,8 +268,7 @@ def main():
     reader = threading.Thread(target=run_reader)
     reader.start()
     pending = []
-    last_flush = time.monotonic()
-    started = last_flush
+    started = last_flush = time.monotonic()
     LOG.info("Session: %s; source: %s", args.session, args.source)
     def check_stop_request():
         if args.stop_file and args.stop_file.exists():

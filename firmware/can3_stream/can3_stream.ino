@@ -10,43 +10,18 @@ HardwareSerial Radio(2);
 #define CAN_TX_PIN GPIO_NUM_4
 #define CAN_RX_PIN GPIO_NUM_5
 
-struct Channel { uint32_t id; const char *name; };
-const Channel channels[] = {
-  {0x001, "Battery Volts"},
-  {0x002, "Front Brake"},
-  {0x003, "Rear Brake"},
-  {0x004, "Coolant Pressure"},
-  {0x005, "Coolant Temperature"},
-  {0x006, "Oil Pressure"},
-  {0x007, "Oil Temperature"},
-  {0x008, "RPM"},
-  {0x009, "Lambda"},
-  {0x010, "Fuel Pressure"},
-  {0x011, "Fuel Level"},
-  {0x012, "G Force Lat"},
-  {0x013, "G Force Long"},
-  {0x014, "G Force Vert"},
-  {0x015, "Gear"},
-  {0x016, "Steering Wheel Angle"},
-  {0x017, "Steered Angle"},
-  {0x018, "Sus Pos FL"},
-  {0x019, "Sus Pos FR"},
-  {0x020, "Sus Pos RL"},
-  {0x021, "Sus Pos RR"},
-  {0x022, "Throttle"},
-  {0x023, "Yaw Rate"},
-  {0x024, "Wheel Speed FL"},
-  {0x025, "Wheel Speed FR"},
-  {0x026, "Wheel Speed RL"},
-  {0x027, "Wheel Speed RR"}
+// The stream sends IDs only. The diagnostic sketch also prints channel names.
+constexpr uint32_t channelIds[] = {
+  0x001, 0x002, 0x003, 0x004, 0x005, 0x006, 0x007, 0x008, 0x009,
+  0x010, 0x011, 0x012, 0x013, 0x014, 0x015, 0x016, 0x017, 0x018, 0x019,
+  0x020, 0x021, 0x022, 0x023, 0x024, 0x025, 0x026, 0x027
 };
-constexpr size_t N = sizeof(channels) / sizeof(channels[0]);
+constexpr size_t N = sizeof(channelIds) / sizeof(channelIds[0]);
 struct Reading {
-  uint32_t count = 0, badLength = 0, lastMs = 0;
+  uint32_t count = 0, lastMs = 0;
   uint8_t bytes[2] = {0, 0};
 };
 Reading readings[N];
-uint32_t unknownFrames = 0, ignoredFrames = 0;
 portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 bool ready = false;
 
@@ -54,23 +29,16 @@ void receiveTask(void *) {
   twai_message_t msg;
   for (;;) {
     if (twai_receive(&msg, pdMS_TO_TICKS(100)) != ESP_OK) continue;
-    int match = -1;
-    if (!msg.rtr && !msg.extd) {
-      for (size_t i = 0; i < N; ++i) {
-        if (channels[i].id == msg.identifier) { match = i; break; }
-      }
-    }
+    if (msg.rtr || msg.extd || msg.data_length_code != 2) continue;
+    size_t match = 0;
+    while (match < N && channelIds[match] != msg.identifier) ++match;
+    if (match == N) continue;
     uint32_t now = millis();
     portENTER_CRITICAL(&mux);
-    if (msg.rtr || msg.extd) ++ignoredFrames;
-    else if (match < 0) ++unknownFrames;
-    else if (msg.data_length_code != 2) ++readings[match].badLength;
-    else {
-      Reading &r = readings[match];
-      ++r.count;
-      r.lastMs = now;
-      r.bytes[0] = msg.data[0]; r.bytes[1] = msg.data[1];
-    }
+    Reading &r = readings[match];
+    ++r.count;
+    r.lastMs = now;
+    r.bytes[0] = msg.data[0]; r.bytes[1] = msg.data[1];
     portEXIT_CRITICAL(&mux);
   }
 }
@@ -116,7 +84,7 @@ void loop() {
     sentCount[i] = r.count;
     char line[64];
     int length = snprintf(line, sizeof(line), "{\"can_id\":%lu,\"data\":\"%02X%02X\"}\n",
-                          (unsigned long)channels[i].id, unsigned(r.bytes[0]), unsigned(r.bytes[1]));
+                          (unsigned long)channelIds[i], unsigned(r.bytes[0]), unsigned(r.bytes[1]));
     if (length <= 0 || size_t(length) >= sizeof(line)) continue;
     Serial.write(reinterpret_cast<const uint8_t *>(line), size_t(length));
 #if CAN3_RADIO_ENABLED

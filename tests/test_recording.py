@@ -1,3 +1,4 @@
+import os
 import signal
 import time
 from pathlib import Path
@@ -65,28 +66,33 @@ class RecordingTests(unittest.TestCase):
     def test_shutdown_during_database_outage_retains_recording(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'outage.jsonl'
+            marker = Path(directory) / 'stop'
             code = """
 import os, sys
+sys.path.insert(0, 'src')
 from unittest.mock import patch
 from osprey_telemetry.live.usb_receiver import main
 os.environ['INFLUX_DB_API_TOKEN'] = 'test-only'
 sys.argv = ['receiver', '--simulate', '--samples', '20', '--rate', '100',
-            '--queue-size', '2', '--batch-size', '1', '--record', sys.argv[1]]
+            '--queue-size', '2', '--batch-size', '1', '--record', sys.argv[1], '--stop-file', sys.argv[2]]
 with patch('osprey_telemetry.live.usb_receiver.InfluxWriter.write', side_effect=RuntimeError('offline')):
     main()
 """
-            process = subprocess.Popen([sys.executable, '-c', code, str(path)], cwd=ROOT,
-                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            process = subprocess.Popen([sys.executable, '-c', code, str(path), str(marker)], cwd=ROOT,
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
             try:
                 deadline = time.monotonic() + 10
                 while time.monotonic() < deadline:
                     if path.exists() and len(path.read_text().splitlines()) == 21:
                         break
                     if process.poll() is not None:
-                        self.fail('Receiver exited before completing recording')
+                        self.fail(process.communicate()[1])
                     time.sleep(0.05)
                 self.assertEqual(len(list(read_points(path))), 20)
-                process.send_signal(signal.SIGINT)
+                if os.name == 'nt':
+                    marker.touch()  # The launcher uses cooperative stop on Windows.
+                else:
+                    process.send_signal(signal.SIGINT)
                 _, errors = process.communicate(timeout=5)
                 self.assertEqual(process.returncode, 0, errors)
                 self.assertIn('written=0', errors)

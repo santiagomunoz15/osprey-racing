@@ -164,12 +164,26 @@ class LauncherTests(unittest.TestCase):
 
     def test_busy_port_blocks_without_opening_serial(self):
         result = subprocess.CompletedProcess([], 0, stdout='123\n', stderr='')
-        with patch('serial.tools.list_ports.comports', return_value=[SimpleNamespace(device='/dev/cu.test')]), \
+        with patch.object(launcher, 'os', SimpleNamespace(name='posix')), \
+             patch('serial.tools.list_ports.comports', return_value=[SimpleNamespace(device='/dev/cu.test')]), \
              patch.object(launcher.shutil, 'which', return_value='/usr/sbin/lsof'), \
              patch.object(launcher, 'command', return_value=result), patch('serial.Serial') as serial:
             with self.assertRaisesRegex(launcher.SetupError, 'in use'):
                 launcher.check_port('/dev/cu.test', 115200)
             serial.assert_not_called()
+
+    def test_windows_busy_port_closes_exclusive_probe(self):
+        with patch.object(launcher, 'os', SimpleNamespace(name='nt')), \
+             patch('serial.tools.list_ports.comports', return_value=[SimpleNamespace(device='COM5')]), \
+             patch('serial.Serial') as serial:
+            probe = serial.return_value
+            probe.open.side_effect = OSError('Access denied')
+            with self.assertRaisesRegex(launcher.SetupError, 'in use'):
+                launcher.check_port('COM5', 115200)
+            self.assertEqual(probe.port, 'COM5')
+            self.assertFalse(probe.dtr)
+            self.assertFalse(probe.rts)
+            probe.close.assert_called_once()
 
     def test_failed_docker_check_does_not_start_receiver(self):
         controller = launcher.SessionController(ROOT)

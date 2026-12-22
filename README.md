@@ -77,6 +77,7 @@ analysis in Grafana.
 ## Project layout
 
 - `firmware/can3_stream/`: all-channel ESP32 streaming sketch.
+- `firmware/can3_diagnostic/`: troubleshooting sketch with channel names and frame counters.
 - `scripts/`: GUI, capture, replay, lap simulation, Drive-copy retry and credential setup.
 - `src/osprey_telemetry/live/`: receiver, recording, GUI operations, simulation and channel definitions.
 - `config/grafana/`: both dashboards, datasource configuration and live alert provisioning.

@@ -93,8 +93,9 @@ Radio pairing, antenna and power configuration are handled on the hardware;
 the Python receiver does not configure the modems.
 
 Before a car test, start a named session from the launcher and use **Channel
-health** to confirm all expected IDs and their receive rates. Verify readings
-against the dash, then check sustained reception and range under the intended
+health** to confirm all expected IDs and their receive rates. Use the
+[channel verification worksheet](can3-verification.csv) to record comparisons
+with the dash. Then check sustained reception and range under the intended
 conditions. Startup messages such as `Radio UART ready` and `CAN3 stream ready`
 only confirm local initialization. They do not establish an RF link or CAN
 reception. All-channel wireless operation, range and engine-running performance

@@ -1,6 +1,7 @@
 import sys
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch, MagicMock
 from urllib.error import HTTPError
@@ -49,9 +50,11 @@ class USBReceiverTests(unittest.TestCase):
 
     def test_simulation_end_to_end_without_database(self):
         root = Path(__file__).resolve().parents[1]
-        result = subprocess.run([sys.executable, "-B", "scripts/receive-usb.py", "--simulate",
-                                 "--samples", "20", "--rate", "200", "--dry-run"],
-                                cwd=root, capture_output=True, text=True, check=True)
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run([sys.executable, "-B", "scripts/receive-usb.py", "--simulate",
+                                     "--samples", "20", "--rate", "200", "--dry-run",
+                                     "--record", str(Path(directory) / "simulation.jsonl")],
+                                    cwd=root, capture_output=True, text=True, check=True)
         self.assertEqual(len(result.stdout.splitlines()), 20)
         self.assertIn("source=simulation", result.stdout)
         self.assertIn("written=20", result.stderr)

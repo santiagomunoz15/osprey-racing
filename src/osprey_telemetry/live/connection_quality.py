@@ -4,10 +4,11 @@ from pathlib import Path
 import re
 
 from .can3 import CHANNELS
+from .channel_health import ChannelHealth
 from .recording import read_points
 
 
-GAP_SECONDS = 2.0  # Matches the live channel health stale threshold.
+GAP_SECONDS = ChannelHealth.stale_after
 _CAN_ID = re.compile(r',can_id=(\d+),channel=[a-z0-9_]+ ')
 
 
