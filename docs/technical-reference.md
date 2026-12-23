@@ -141,12 +141,10 @@ overwritten.
 
 The machine-readable map is
 [can3_channels.json](../src/osprey_telemetry/live/can3_channels.json). Its `display`
-entries document factors, units, evidence and status. The actual Grafana queries
-and styling are in [can3.json](../config/grafana/dashboards/can3.json) and
-[recorded-runs.json](../config/grafana/dashboards/recorded-runs.json). Editing the
-channel metadata alone does not update those provisioned dashboard queries;
-keep all three consistent when changing a factor. The recorded-run summary and
-live alert cards/breach queries also contain conversions. For monitored channels,
+entries document factors, units, evidence and status. Regenerate the provisioned
+JSON with [build-dashboards.py](../scripts/build-dashboards.py) after editing
+channel metadata. Current conversions use a multiplier and zero offset.
+For monitored channels, review the breach and event templates and
 update the native rules in
 [live-thresholds.json](../config/grafana/provisioning/alerting/live-thresholds.json)
 to match the displayed units and limits.
@@ -195,26 +193,34 @@ requires the suspension geometry/motion ratio.
 
 ## Dashboard behavior
 
-- **CAN3:** only USB receiver/Simulation selection; 1-second refresh. Latest cards
-  require a point received within five seconds. Firmware sample rate and browser
-  refresh rate are separate: the stream can contain up to 10 updates per channel
+- **Race Control** keeps the CAN3 URL and USB receiver/Simulation selector.
+  The four live dashboards refresh every second. The header counts distinct
+  CAN IDs seen in the last two seconds and identifies the most recent session
+  received in the last five minutes. The live cards hide values older than two
+  seconds. Each live time series uses the session and device with the latest
+  visible sample for its channel. This prevents interleaved traces during
+  overlapping captures. The stream can contain up to 10 updates per channel
   per second while Grafana redraws once per second.
-- **Recorded Runs:** USB and simulation session catalog for the past 365 days,
+- **Diagnostics** groups by CAN ID. The channel table counts each stored frame
+  once over five seconds. Stale readings disappear after two seconds. The table
+  reports No data when the five-second window empties.
+- **Run Analysis** contains a USB and simulation session catalog for the past 365 days,
   with Origin and Duration columns distinguishing generated data and showing run
-  length; no Input
-  selector or automatic refresh. Open run selects both a session and its actual
+  length. Automatic refresh is off. Open run selects the origin, session and actual
   first-to-last-sample time range. The session variable remains available to
   links but is hidden from the toolbar, preventing a session-only selection
   from leaving unrelated dates on the graphs. The GUI opens the most recently
-  started stored run with absolute bounds; a bare dashboard URL uses the saved
-  session and absolute range. Catalog links pass `start_ms.numeric:raw` and
+  started stored run with absolute bounds. The live dashboards resolve their
+  link at load time for standard session names. A bare URL opens the catalog.
+  Catalog links pass `start_ms.numeric:raw` and
   `end_ms.numeric:raw` so date display formatting cannot change epoch milliseconds
   into an invalid time range.
-  Last-value cards use the selected historical window, not the last five seconds.
+  Last-value cards use the selected historical window. The High readings
+  annotation marks the first visible sample of each continuous high stretch.
   An active session can appear in the catalog; refresh to update its end time.
   The end bound includes the final stored sample, accounting for Flux's exclusive
   range stop and the URL's millisecond precision.
-- **Run summary:** Recorded Runs shows Min, Average and Max for all 27 channels
+- **Run summary:** Run Analysis shows Min, Average and Max for all 27 channels
   across the complete selected session available in the past 365 days. It uses
   raw stored frames independently of the time picker, graph zoom and graph
   downsampling. Each channel frame contributes once; the average is sample
@@ -226,10 +232,14 @@ requires the suspension geometry/motion ratio.
   measured zeros remain valid readings. The summary updates when the dashboard
   is refreshed, including samples received so far for an active session. It does
   not mark a session completed or change the last-reading cards' selected window.
-- **Receive-rate legends:** every sensor graph shows `Channel · X Hz` below the
+- **Compare Runs** uses elapsed seconds since each run's first stored CAN3 frame.
+  A and B each use one origin and session across the catalog window. The
+  default selections are the two most recent runs when available. Comparison
+  uses signed counts for RPM. The traces use the last reading in each 100 ms bin.
+- **Receive-rate legends:** every sensor time series shows `Channel · X Hz` below the
   plot; shared graphs show a separate rate for each channel. Rates count stored
   raw messages over five seconds, using one raw field per frame, so an unchanged
-  sensor value still counts. CAN3 evaluates at the current time; Recorded Runs
+  sensor value still counts. CAN3 evaluates at the current time; Run Analysis
   evaluates at the end of the selected historical range. No frame in the window
   shows `0 Hz · No data`; frames in the window but none in the last two seconds
   show `0 Hz · Stale`. Empty graphs retain a legend without adding a fake zero
@@ -239,12 +249,13 @@ requires the suspension geometry/motion ratio.
 - **Colors:** FL blue, FR orange, RL green, RR purple for suspension and wheel speed.
 - **Suspension:** fixed mm suffix with two decimals, avoiding automatic unit-prefix changes.
 - **Oil:** pressure and temperature share one graph, psi on the left and °F on the right.
-- **Thresholds:** RPM red at 9,000 and above, assuming raw counts equal RPM; oil
-  temperature yellow below 20°F, green from 20 to below 212°F, red at 212°F and above.
-  Coolant temperature is green below 100°C and red at 100°C and above in both
-  its graph line and latest-reading value, on live and recorded dashboards.
-- **G forces:** signed raw /100; displayed graph range 0–3 G. Values outside that
-  display range remain stored.
+- **Thresholds** use colored reference lines over blue traces. High-limit cards
+  change color at the values listed below. Historical last readings also show
+  the low oil temperature threshold.
+- **G forces** use signed raw /100. Lateral and longitudinal graphs center on
+  zero with soft limits. Vertical acceleration uses an independent scale.
+  The G-G and pressure versus RPM plots pair samples only within the same
+  100 ms bin, device, source and session. Bins missing either reading are omitted.
 
 Threshold colors apply to live and recorded plots. Live USB telemetry also
 feeds the alerting rules below. InfluxDB is the telemetry database. The current
@@ -252,8 +263,8 @@ workflow does not use CSV import/export, PostgreSQL or Prometheus.
 
 ### Live alerting
 
-CAN3 adds three high-limit cards, **Threshold breaches · last 60s**, and
-**Live receiver alerts · USB receiver**. The limits are RPM ≥9,000 raw counts
+Race Control shows three high-limit cards, **Threshold breaches / last 60 s**, and
+**Live receiver alerts / USB receiver**. The limits are RPM ≥9,000 raw counts
 (assuming counts equal RPM), coolant ≥100°C, and oil temperature ≥212°F.
 The lower oil-temperature threshold of 20°F remains a yellow graph color and
 does not have a native alert rule. These values are configured review thresholds,
@@ -296,7 +307,7 @@ notifications require a separately configured contact point and routing change.
 
 With InfluxDB and Grafana running, `python scripts/simulate-lap.py --upload`
 generates a 120-second lap with all 27 channels at 10 Hz, validates its 32,400
-samples, uploads them and prints a Recorded Runs link with absolute dates. Omit
+samples, uploads them and prints a Run Analysis link with absolute dates. Omit
 `--upload` to create only a local replay-compatible JSONL. Each generated run
 has `source=simulation`, a session name containing `simulation-lap` and an
 **Origin** of **Simulation** in the catalog; it is not copied to Drive.
@@ -323,7 +334,7 @@ suffix. Renaming a file does not change the embedded session.
 The first all-channel run uses internal session `can3-all-live-20261111` and the
 friendly label `2026-11-11__17-11-50__shop__no-driver`. Its mapping is documented
 in [run-names.json](../config/run-names.json) and explicitly applied in the
-Recorded Runs catalog and filters. Editing this metadata file alone does not
+Run Analysis catalog and filters. Editing this metadata file alone does not
 automatically rename dashboard results or database tags.
 
 The private `.env` setting `RECORDING_SYNC_DIR` selects an existing Drive for
@@ -344,14 +355,11 @@ points against recorded points.
 ## Maintaining the configuration
 
 Grafana dashboards and datasources are provisioned from `config/grafana/` through
-Docker mounts. Keep intentional dashboard edits in the repository files so they
-transfer to other computers. Both dashboards should receive matching conversion,
-color and threshold changes, including the complete-run summary and live
-alert queries. Keep native alert-rule conversions and conditions aligned with
-the corresponding graph and card. Refresh the browser after provisioning reloads;
-`docker compose restart grafana` forces the service to reload the files when
-needed. The hidden session variable's friendly-name mapping is explicit in its
-queries. Graph changes affect live and historical views of the same raw data.
+Docker mounts. Edit `scripts/build-dashboards.py` and `config/grafana/templates/`,
+then run `python scripts/build-dashboards.py`. Commit the regenerated JSON along
+with the sources. Teammates can run Grafana without a generation step. Keep the
+native alert rules aligned with the corresponding graphs and cards. The provider
+polls every 30 seconds. Refresh the browser after the next reload.
 
 Use `python -m unittest discover -s tests -q` for the automated checks. Raw
 recordings and private Drive paths should not be committed.

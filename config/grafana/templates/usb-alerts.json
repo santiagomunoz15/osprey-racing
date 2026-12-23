@@ -1,0 +1,20 @@
+{
+  "viewMode": "list",
+  "groupMode": "custom",
+  "groupBy": [
+    "alertname"
+  ],
+  "maxItems": 10,
+  "sortOrder": 3,
+  "dashboardAlerts": false,
+  "alertName": "",
+  "alertInstanceLabelFilter": "{telemetry=\"can3\",source=\"usb\"}",
+  "stateFilter": {
+    "firing": true,
+    "pending": true,
+    "noData": true,
+    "normal": true,
+    "error": true
+  },
+  "showInstances": true
+}

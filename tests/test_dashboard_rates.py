@@ -22,14 +22,15 @@ class DashboardRateTests(unittest.TestCase):
         from osprey_telemetry.live.usb_receiver import load_env
         load_env(ROOT / '.env')
         cls.dashboards = [json.loads((ROOT / 'config/grafana/dashboards' / name).read_text())
-                          for name in ('can3.json', 'recorded-runs.json')]
+                          for name in ('can3.json', 'recorded-runs.json', 'dynamics.json', 'powertrain.json')]
 
     def query(self, flux):
         variables = ('option v = {defaultBucket: ' + json.dumps(os.getenv('INFLUX_BUCKET', 'telemetry-test')) +
                      ', timeRangeStart: 2000-01-01T00:00:00Z, timeRangeStop: 2000-01-01T00:01:00Z, windowPeriod: 1s}\n')
         flux = flux.replace('rateEnd = now()', 'rateEnd = v.timeRangeStop')
         flux = flux.replace('rateEnd =', variables + 'rateEnd =', 1)
-        flux = flux.replace('${encoding}', 'signed_be').replace('${source}', 'usb').replace('${session:regex}', '__rate_test_missing_session__').replace('${session:doublequote}', '"__rate_test_missing_session__"')
+        flux = flux.replace('${encoding}', 'signed_be').replace('${source}', 'usb').replace('${origin}', 'usb')
+        flux = flux.replace('${session:doublequote}', '"__rate_test_missing_session__"')
         request = Request(os.getenv('INFLUX_URL', 'http://127.0.0.1:8086').rstrip('/') +
                           '/api/v2/query?' + urlencode({'org': os.getenv('INFLUX_ORG', 'osprey-racing')}),
                           data=flux.encode(), headers={'Content-Type': 'application/vnd.flux',
@@ -74,3 +75,51 @@ class DashboardRateTests(unittest.TestCase):
     def test_stale_channel_reports_zero_even_with_recent_frames(self):
         rows = self.query(self.recent_fixture(self.base_query(), [3000, 4000]))
         self.assertEqual(rows[0]['receive_rate'], '0 Hz · Stale')
+
+    def test_overlapping_live_sessions_do_not_interleave(self):
+        points = []
+        for second, session, raw in [(1, 'new', 1200), (2, 'old', 950), (3, 'new', 1350)]:
+            points.append(f'{{_time: 2000-01-01T00:00:0{second}Z, _measurement: "can3_raw", '
+                          f'source: "usb", device: "fixture", session: "{session}", can_id: "1", '
+                          f'channel: "battery_voltage", _field: "unsigned_be", _value: {raw}}}')
+        source = 'visible = array.from(rows: [' + ','.join(points) + '])'
+        source += ' |> group(columns: ["session"]) |> sort(columns: ["_time"])'
+        flux = self.base_query().replace('visible = from(bucket: v.defaultBucket)', source)
+        self.assertEqual([float(r['_value']) for r in self.query(flux) if r['_value']], [12, 13.5])
+
+    def test_health_and_readings_agree_on_two_second_boundary(self):
+        definitions = json.loads((ROOT / 'config/grafana/dashboards/diagnostics.json').read_text())
+        queries = {p['id']: p['targets'][0]['query'] for p in definitions['panels'] + self.dashboards[0]['panels']
+                   if p['id'] in (100, 101, 1000)}
+        samples = []
+        for age, source, channel, name, value in [
+            (2000, 'usb', '21', 'gear', 0),
+            (2001, 'usb', '6', 'oil_pressure', 1000),
+            (20, 'simulation', '6', 'oil_pressure', 2000),
+            (4000, 'usb', '21', 'gear', 2),
+        ]:
+            samples.append(f'{{_time: date.sub(d: {age}ms, from: now()), _measurement: "can3_raw", '
+                           f'source: "{source}", session: "test", can_id: "{channel}", channel: "{name}", '
+                           f'_field: "signed_be", _value: {value}}}')
+
+        def evaluate(pid):
+            source = 'array.from(rows: [' + ','.join(samples) + '])'
+            source += ' |> group(columns: ["can_id", "source"]) |> sort(columns: ["_time"])'
+            q = queries[pid].replace('from(bucket: v.defaultBucket)', source)
+            imports, body = q.split('\n\n', 1)
+            return self.query('import "date"\n' + imports + '\noption now = () => 2000-01-01T00:01:00Z\n' + body)
+
+        header, = evaluate(100)
+        self.assertEqual(header['Fresh'], '1')
+        self.assertEqual(float(header['Age']), 2.0)
+        rows = {row['CAN']: row for row in evaluate(101)}
+        self.assertEqual(len(rows), 27)
+        self.assertEqual(rows['0x015']['State'], 'Fresh')
+        self.assertEqual(float(rows['0x015']['Value']), 0.0)
+        self.assertEqual(rows['0x006']['State'], 'Stale')
+        self.assertEqual(rows['0x006']['Value'], '')
+        self.assertEqual(rows['0x001']['State'], 'No data')
+        readings, = evaluate(1000)
+        self.assertEqual(float(readings['gear']), 0)
+        self.assertEqual(readings['oil_pressure'], '')
+        self.assertEqual(readings['battery_voltage'], '')

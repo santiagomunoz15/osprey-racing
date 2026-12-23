@@ -3,5 +3,7 @@ providers:
   - name: Osprey Racing
     folder: Osprey Racing
     type: file
+    # Poll for edits on Docker Desktop bind mounts that miss filesystem events.
+    updateIntervalSeconds: 30
     options:
       path: /var/lib/grafana/dashboards

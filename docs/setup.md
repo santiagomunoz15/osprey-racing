@@ -95,9 +95,10 @@ http://127.0.0.1:8086. Grafana connects to it inside Docker using the configured
 token. No internet is required for capture once dependencies and Docker images
 are installed; Google Drive synchronization requires a connection.
 
-Dashboard JSON files reload through provisioning. After pulling the new alert
-configuration into an existing installation, restart Grafana once to load the
-native rules:
+The Compose command above also mounts the D14 and team artwork in Grafana.
+Use it after upgrading an existing checkout so Docker picks up the new mount.
+Dashboard JSON files reload through provisioning. To reload changed native
+alert rules, restart Grafana once:
 
 ```sh
 docker compose restart grafana
@@ -198,7 +199,7 @@ python scripts/simulate-lap.py --upload
 The services must be running for `--upload`. The script generates all 27
 channels at 10 Hz (32,400 samples), validates a local JSONL recording, then loads
 it into InfluxDB. Generation is offline and does not take two minutes to run.
-Open its printed **Recorded Runs** link to load the simulated lap and its
+Open its printed **Run Analysis** link to load the simulated lap and its
 absolute start/end dates together. The catalog's **Origin** column labels it
 **Simulation**; it is not a live car test. RPM reaches 9,500 at 40–46 seconds to
 exercise the 9,000 threshold, and oil temperature crosses 212°F later in the lap.
@@ -208,14 +209,14 @@ safe operating limits.
 The JSONL stays in `data/recordings/`; generated laps are not automatically
 copied to Drive. Omit `--upload` to create only the local recording and follow
 the printed replay command when ready to load it. A historical simulated lap
-is reviewed in **Recorded Runs**, rather than as current data in live CAN3.
+appears in **Run Analysis** at its recorded dates.
 It does not exercise current live alerting: the generated readings are historical
 and tagged as simulation, while the native alert rules monitor fresh USB data.
 
-For saved real or simulated runs, choose **Open run** in the Recorded Runs
+For saved real or simulated runs, choose **Open run** in the Run Analysis
 catalog to load the test's actual time range. The GUI's **Recorded runs** button
-opens the latest stored run with those bounds automatically. Check **Run summary
-· full recorded run** for Min, Average and Max across all 27 channels. The
+opens the latest stored run with those bounds automatically. Check **Run summary**
+for Min, Average and Max across all 27 channels. The
 demonstration contains 1,200 samples per channel; its RPM maximum should be 9,500
 and its oil-temperature maximum 218°F. Zooming a graph leaves this summary unchanged.
 

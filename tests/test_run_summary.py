@@ -40,14 +40,14 @@ class RunSummaryTests(unittest.TestCase):
                      can_id=str(can_id), _field=field, _value=reading)
                 for field, reading in fields.items()]
 
-    def query(self, frames, *, encoding='signed_be', session='summary-test'):
+    def query(self, frames, *, encoding='signed_be', session='summary-test', origin='simulation'):
         rows = ',\n'.join('{' + ', '.join(
             key + ': ' + (f'time(v: {json.dumps(value)})' if key == '_time' else json.dumps(value))
             for key, value in row.items()) + '}' for row in frames)
         flux = re.sub(r'recorded = from\(bucket: v.defaultBucket\)\n  \|> range\(start: -365d\)',
                       lambda _: 'recorded = array.from(rows: [\n' + rows + '\n])', self.flux, count=1)
         self.assertNotEqual(flux, self.flux, 'fixture must replace only the database scan')
-        flux = flux.replace('${encoding}', encoding)
+        flux = flux.replace('${encoding}', encoding).replace('${origin}', origin)
         flux = flux.replace('${session:regex}', re.escape(session)).replace('${session:doublequote}', json.dumps(session))
         # The graph is zoomed into the final second. The fixture's earlier
         # readings must still contribute to full-run statistics.
@@ -131,7 +131,7 @@ class RunSummaryTests(unittest.TestCase):
 
     def test_other_sessions_and_sources_cannot_pollute_the_selected_run(self):
         frames = (self.frame(2, 100) + self.frame(2, 1000, session='summary-test-extra') +
-                  self.frame(2, 2000, source='unrelated') +
+                  self.frame(2, 2000, source='unrelated') + self.frame(2, 2500, source='usb') +
                   self.frame(2, 3000, session='different'))
         summary = self.query(frames)
         self.assertEqual(int(summary['0x002']['samples']), 1)
@@ -140,7 +140,7 @@ class RunSummaryTests(unittest.TestCase):
     def test_original_run_name_alias_keeps_historical_statistics_available(self):
         frames = (self.frame(16, 946, session='can3-all-live-20261111', source='usb') +
                   self.frame(16, 5000, session='other', source='usb'))
-        summary = self.query(frames, session='2026-11-11__17-11-50__shop__no-driver')
+        summary = self.query(frames, session='2026-11-11__17-11-50__shop__no-driver', origin='usb')
         self.assertEqual(int(summary['0x010']['samples']), 1)
         self.assertAlmostEqual(float(summary['0x010']['average']), 9.46)
 

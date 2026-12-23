@@ -94,15 +94,15 @@ status to confirm cloud upload after the completed recording is copied.
 
 ## Watch live thresholds
 
-On **CAN3**, select **USB receiver** and check the high-limit cards for RPM,
+On **Race Control**, select **USB receiver** and check the high-limit cards for RPM,
 coolant and oil temperature. They turn red at 9,000 counts (assumed RPM), 100°C
 and 212°F respectively. Readings must be no more than two seconds old; stale or
 missing readings show an amber status. Dashboard refresh is once per second.
 
-**Threshold breaches · last 60s** retains the highest above-limit reading per
+**Threshold breaches / last 60 s** retains the highest above-limit reading per
 channel per second, so a brief received peak can remain visible after its latest
 value returns to normal. Rows represent breach intervals, rather than a count of
-separate threshold crossings. **Live receiver alerts · USB receiver** shows the
+separate threshold crossings. **Live receiver alerts / USB receiver** shows the
 three native Grafana rules. Those evaluate every 10 seconds with no pending
 delay, using the maximum received in the last 10 seconds while requiring a fresh
 reading within two seconds. No-data and query-error states remain visible.
@@ -112,6 +112,14 @@ These are on-screen alerts; external notifications are muted. Choosing
 USB alert rules. Periodic checks and the firmware's up-to-10-Hz stream cannot
 guarantee an alarm for every sensor transient. See the
 [alert reference](technical-reference.md#live-alerting) for configuration details.
+
+![Race Control with 27 fresh simulated channels and an oil temperature above the configured review threshold](grafana-race-control.png)
+
+**Diagnostics** lists the latest stored readings for every channel. Filter by
+**State** to find stale or missing signals. The launcher shows reception at the
+serial port, so a difference between these views can point to an upload problem.
+**Vehicle Dynamics** pairs the brake traces and shows all four wheel speeds
+together. **Powertrain** includes oil pressure against raw RPM counts.
 
 ## Command-line alternative
 
@@ -206,13 +214,13 @@ docker compose stop
 
 ## 4. Review a saved run
 
-Open http://localhost:3000/d/osprey-recorded and refresh the page if needed.
+Open [Run Analysis](http://localhost:3000/d/osprey-recorded) and refresh the page if needed.
 Click **Open run** in **Saved runs** to select a test and automatically load its
 complete recorded time range. The list covers the past 365 days independently
 of the graph time picker, so an older test remains available even when the
 picker shows the last day. The selected session name appears above the graphs.
-The catalog also shows each run's duration. Use **Run summary · full recorded
-run** for Min, Average and Max across all 27 channels, with units, sample counts,
+Filter the **Session** or **Origin** column to narrow the list. Use **Run summary**
+under **Statistics** for Min, Average and Max across all 27 channels, with units, sample counts,
 data availability and conversion/calibration status. The average counts each
 received channel frame once. Missing channels have no numeric value; an actual
 recorded zero remains zero.
@@ -221,13 +229,20 @@ Drag on a graph to zoom; last-reading cards follow the selected interval. The
 run summary continues to cover the complete selected run, independently of zoom
 or the time picker. For a session still being captured, it summarizes the data
 received so far; refresh after **Stop & save** to review the final stored values.
-Recorded Runs reviews USB sessions and simulated runs and does not automatically
+Run Analysis reviews USB sessions and simulated runs and does not automatically
 refresh. The catalog's **Origin** column identifies simulations.
 Click **Open run** again to restore the full test after zooming. The separate Run
 dropdown has been hidden so choosing a test always carries its dates with it.
 The 365-day catalog window is a viewing filter, not an automatic deletion policy.
-Opening the dashboard directly uses its saved session and absolute time range.
-The GUI's **Recorded runs** button resolves the latest stored run each time.
+The direct link opens the catalog. The GUI's **Recorded runs** button resolves
+the latest stored run each time. The live dashboards resolve their **Run Analysis**
+link at page load. Refresh the page after recording a new run to update the link.
+
+**High readings** marks the first high sample of each stretch above a review
+threshold in the visible interval. Hover a marker for the channel. **Compare Runs**
+overlays two sessions. Use the Run A and Run B pickers to select the driver and
+location. Each trace starts relative to that session's first stored frame, so a
+different warm-up duration can shift events relative to each other.
 
 Current dashboard factors and thresholds also apply to historical raw readings.
 Coolant temperature uses °C and turns red at 100°C; oil uses °F and turns red at
@@ -245,7 +260,7 @@ the services and run:
 python scripts/simulate-lap.py --upload
 ```
 
-Open the Recorded Runs link printed by the script. The session name contains
+Open the Run Analysis link printed by the script. The session name contains
 `simulation-lap`; **Origin** is **Simulation**. At 40–46 seconds, RPM holds at
 9,500 to exercise the 9,000 red threshold. Oil temperature exceeds 212°F around
 the latter part of the lap. Acceleration, braking, corners and suspension bumps
@@ -277,13 +292,13 @@ python scripts/replay-usb.py "data/recordings/DOWNLOADED_FILENAME.jsonl"
 
 Replay validates the entire recording and writes samples with their original
 session, source and timestamps. It does not require the ESP32 and does not make
-old readings current on live CAN3. Refresh Recorded Runs and click **Open run**
+old readings current on live CAN3. Refresh Run Analysis and click **Open run**
 beside that session.
 Replaying the same recording into the same bucket is safe.
 
-Each sensor graph also shows its receive rate in the bottom legend, averaged over
-five seconds. Shared graphs list each channel separately. On Recorded Runs the
-rate is measured at the selected time range's end, rather than at the current time.
+Each sensor time series also shows its receive rate in the bottom legend, averaged over
+five seconds. Shared graphs list each channel separately. In Run Analysis the
+rate is measured at the end of the selected time range.
 
 ## Storage and backups
 

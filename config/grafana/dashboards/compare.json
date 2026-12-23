@@ -1,0 +1,923 @@
+{
+  "uid": "osprey-compare",
+  "title": "Osprey Racing / Compare Runs",
+  "schemaVersion": 39,
+  "version": 25,
+  "editable": true,
+  "tags": [
+    "osprey-racing",
+    "can3"
+  ],
+  "timezone": "browser",
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-5m",
+    "to": "now"
+  },
+  "refresh": "",
+  "templating": {
+    "list": [
+      {
+        "name": "left",
+        "label": "Run A",
+        "type": "query",
+        "refresh": 1,
+        "datasource": {
+          "type": "influxdb",
+          "uid": "osprey_usb"
+        },
+        "query": "data = from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r._field == \"signed_be\" and (r.source == \"usb\" or r.source == \"simulation\"))\nbounds = union(tables: [data |> first(), data |> last()])\n  |> group(columns: [\"session\", \"source\"])\n  |> reduce(identity: {start: 0, stop: 0}, fn: (r, accumulator) => ({\n    start: if accumulator.start == 0 or int(v: r._time) < accumulator.start then int(v: r._time) else accumulator.start,\n    stop: if int(v: r._time) > accumulator.stop then int(v: r._time) else accumulator.stop\n  }))\n  |> group()\n  |> sort(columns: [\"start\"], desc: true)\n\nbounds\n  |> map(fn: (r) => ({_value: r.source + \" / \" + r.session}))",
+        "current": {},
+        "options": []
+      },
+      {
+        "name": "right",
+        "label": "Run B",
+        "type": "query",
+        "refresh": 1,
+        "datasource": {
+          "type": "influxdb",
+          "uid": "osprey_usb"
+        },
+        "query": "data = from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r._field == \"signed_be\" and (r.source == \"usb\" or r.source == \"simulation\"))\nbounds = union(tables: [data |> first(), data |> last()])\n  |> group(columns: [\"session\", \"source\"])\n  |> reduce(identity: {start: 0, stop: 0}, fn: (r, accumulator) => ({\n    start: if accumulator.start == 0 or int(v: r._time) < accumulator.start then int(v: r._time) else accumulator.start,\n    stop: if int(v: r._time) > accumulator.stop then int(v: r._time) else accumulator.stop\n  }))\n  |> group()\n  |> sort(columns: [\"start\"], desc: true)\n\nbounds\n  |> map(fn: (r) => ({r with position: 1}))\n  |> cumulativeSum(columns: [\"position\"])\n  |> map(fn: (r) => ({r with position: if r.position == 2 then 0 else r.position}))\n  |> sort(columns: [\"position\"])\n  |> map(fn: (r) => ({_value: r.source + \" / \" + r.session}))",
+        "current": {},
+        "options": []
+      }
+    ]
+  },
+  "links": [
+    {
+      "title": "Race Control",
+      "type": "link",
+      "url": "/d/osprey-can3",
+      "targetBlank": false
+    },
+    {
+      "title": "Vehicle Dynamics",
+      "type": "link",
+      "url": "/d/osprey-dynamics",
+      "targetBlank": false
+    },
+    {
+      "title": "Powertrain",
+      "type": "link",
+      "url": "/d/osprey-powertrain",
+      "targetBlank": false
+    },
+    {
+      "title": "Diagnostics",
+      "type": "link",
+      "url": "/d/osprey-diagnostics",
+      "targetBlank": false
+    },
+    {
+      "title": "Run Analysis",
+      "type": "link",
+      "url": "/d/osprey-recorded",
+      "targetBlank": false
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "",
+      "type": "text",
+      "description": "",
+      "options": {
+        "mode": "html",
+        "content": "<div style=\"background:#061427;border-left:5px solid #248bff;padding:5px 10px;display:flex;align-items:center;justify-content:space-between;color:#cde8ff\"><img src=\"/public/img/osprey/logo.png\" alt=\"Osprey Racing\" style=\"width:40%;max-width:186px\"><b style=\"font-family:monospace;font-size:18px;letter-spacing:1px\">D14</b><img src=\"/public/img/osprey/d14.png\" alt=\"D14\" style=\"width:37%;max-width:144px\"></div>"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 3
+      }
+    },
+    {
+      "id": 2,
+      "title": "Elapsed seconds   /   full runs",
+      "type": "text",
+      "description": "",
+      "options": {
+        "mode": "markdown",
+        "content": "**A** solid blue &nbsp; \u00b7 &nbsp; **B** dashed ice &nbsp; \u00b7 &nbsp; Zero is each run\u2019s first stored frame. Select two sessions above."
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 3
+      }
+    },
+    {
+      "id": 300,
+      "title": "RPM   /   scaling pending",
+      "type": "xychart",
+      "description": "Signed samples in 100 ms intervals. Traces align by elapsed time from the first stored frame.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "mapping": "auto",
+        "series": [
+          {
+            "x": {
+              "matcher": {
+                "id": "byName",
+                "options": "Seconds"
+              }
+            }
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "custom": {
+            "show": "lines",
+            "lineWidth": 2,
+            "axisLabel": "raw counts"
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Seconds"
+            },
+            "properties": [
+              {
+                "id": "custom.axisLabel",
+                "value": "Elapsed seconds"
+              },
+              {
+                "id": "unit",
+                "value": "suffix: s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B1E7FF"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    7,
+                    4
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "pluginVersion": "11.1.0",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"strings\"\n\nchoice = ${left:doublequote}\norigin = strings.splitN(v: choice, t: \" / \", i: 2)[0]\nsession = strings.trimPrefix(v: choice, prefix: origin + \" / \")\nrun = from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == origin and r.session == session and r._field == \"signed_be\")\nfirstFrame = run |> first() |> group() |> min(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nrun\n  |> filter(fn: (r) => r.can_id == \"8\")\n  |> window(every: 100ms, createEmpty: false)\n  |> last()\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> map(fn: (r) => ({Seconds: float(v: int(v: r._time) - int(v: firstFrame._time)) / 1000000000.0, A: float(v: r._value) * 1.0}))\n"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"strings\"\n\nchoice = ${right:doublequote}\norigin = strings.splitN(v: choice, t: \" / \", i: 2)[0]\nsession = strings.trimPrefix(v: choice, prefix: origin + \" / \")\nrun = from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == origin and r.session == session and r._field == \"signed_be\")\nfirstFrame = run |> first() |> group() |> min(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nrun\n  |> filter(fn: (r) => r.can_id == \"8\")\n  |> window(every: 100ms, createEmpty: false)\n  |> last()\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> map(fn: (r) => ({Seconds: float(v: int(v: r._time) - int(v: firstFrame._time)) / 1000000000.0, B: float(v: r._value) * 1.0}))\n"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 24,
+        "h": 8
+      }
+    },
+    {
+      "id": 301,
+      "title": "Throttle   /   provisional",
+      "type": "xychart",
+      "description": "Signed samples in 100 ms intervals. Traces align by elapsed time from the first stored frame.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "mapping": "auto",
+        "series": [
+          {
+            "x": {
+              "matcher": {
+                "id": "byName",
+                "options": "Seconds"
+              }
+            }
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "custom": {
+            "show": "lines",
+            "lineWidth": 2,
+            "axisLabel": "%"
+          },
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Seconds"
+            },
+            "properties": [
+              {
+                "id": "custom.axisLabel",
+                "value": "Elapsed seconds"
+              },
+              {
+                "id": "unit",
+                "value": "suffix: s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B1E7FF"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    7,
+                    4
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "pluginVersion": "11.1.0",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"strings\"\n\nchoice = ${left:doublequote}\norigin = strings.splitN(v: choice, t: \" / \", i: 2)[0]\nsession = strings.trimPrefix(v: choice, prefix: origin + \" / \")\nrun = from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == origin and r.session == session and r._field == \"signed_be\")\nfirstFrame = run |> first() |> group() |> min(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nrun\n  |> filter(fn: (r) => r.can_id == \"34\")\n  |> window(every: 100ms, createEmpty: false)\n  |> last()\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> map(fn: (r) => ({Seconds: float(v: int(v: r._time) - int(v: firstFrame._time)) / 1000000000.0, A: float(v: r._value) * 0.1}))\n"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"strings\"\n\nchoice = ${right:doublequote}\norigin = strings.splitN(v: choice, t: \" / \", i: 2)[0]\nsession = strings.trimPrefix(v: choice, prefix: origin + \" / \")\nrun = from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == origin and r.session == session and r._field == \"signed_be\")\nfirstFrame = run |> first() |> group() |> min(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nrun\n  |> filter(fn: (r) => r.can_id == \"34\")\n  |> window(every: 100ms, createEmpty: false)\n  |> last()\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> map(fn: (r) => ({Seconds: float(v: int(v: r._time) - int(v: firstFrame._time)) / 1000000000.0, B: float(v: r._value) * 0.1}))\n"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 24,
+        "h": 8
+      }
+    },
+    {
+      "id": 302,
+      "title": "Front Brake   /   provisional",
+      "type": "xychart",
+      "description": "Signed samples in 100 ms intervals. Traces align by elapsed time from the first stored frame.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "mapping": "auto",
+        "series": [
+          {
+            "x": {
+              "matcher": {
+                "id": "byName",
+                "options": "Seconds"
+              }
+            }
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "custom": {
+            "show": "lines",
+            "lineWidth": 2,
+            "axisLabel": "psi"
+          },
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Seconds"
+            },
+            "properties": [
+              {
+                "id": "custom.axisLabel",
+                "value": "Elapsed seconds"
+              },
+              {
+                "id": "unit",
+                "value": "suffix: s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B1E7FF"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    7,
+                    4
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "pluginVersion": "11.1.0",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"strings\"\n\nchoice = ${left:doublequote}\norigin = strings.splitN(v: choice, t: \" / \", i: 2)[0]\nsession = strings.trimPrefix(v: choice, prefix: origin + \" / \")\nrun = from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == origin and r.session == session and r._field == \"signed_be\")\nfirstFrame = run |> first() |> group() |> min(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nrun\n  |> filter(fn: (r) => r.can_id == \"2\")\n  |> window(every: 100ms, createEmpty: false)\n  |> last()\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> map(fn: (r) => ({Seconds: float(v: int(v: r._time) - int(v: firstFrame._time)) / 1000000000.0, A: float(v: r._value) * 0.1}))\n"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"strings\"\n\nchoice = ${right:doublequote}\norigin = strings.splitN(v: choice, t: \" / \", i: 2)[0]\nsession = strings.trimPrefix(v: choice, prefix: origin + \" / \")\nrun = from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == origin and r.session == session and r._field == \"signed_be\")\nfirstFrame = run |> first() |> group() |> min(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nrun\n  |> filter(fn: (r) => r.can_id == \"2\")\n  |> window(every: 100ms, createEmpty: false)\n  |> last()\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> map(fn: (r) => ({Seconds: float(v: int(v: r._time) - int(v: firstFrame._time)) / 1000000000.0, B: float(v: r._value) * 0.1}))\n"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 24,
+        "h": 8
+      }
+    },
+    {
+      "id": 303,
+      "title": "Rear Brake   /   provisional",
+      "type": "xychart",
+      "description": "Signed samples in 100 ms intervals. Traces align by elapsed time from the first stored frame.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "mapping": "auto",
+        "series": [
+          {
+            "x": {
+              "matcher": {
+                "id": "byName",
+                "options": "Seconds"
+              }
+            }
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "custom": {
+            "show": "lines",
+            "lineWidth": 2,
+            "axisLabel": "psi"
+          },
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Seconds"
+            },
+            "properties": [
+              {
+                "id": "custom.axisLabel",
+                "value": "Elapsed seconds"
+              },
+              {
+                "id": "unit",
+                "value": "suffix: s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B1E7FF"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    7,
+                    4
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "pluginVersion": "11.1.0",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"strings\"\n\nchoice = ${left:doublequote}\norigin = strings.splitN(v: choice, t: \" / \", i: 2)[0]\nsession = strings.trimPrefix(v: choice, prefix: origin + \" / \")\nrun = from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == origin and r.session == session and r._field == \"signed_be\")\nfirstFrame = run |> first() |> group() |> min(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nrun\n  |> filter(fn: (r) => r.can_id == \"3\")\n  |> window(every: 100ms, createEmpty: false)\n  |> last()\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> map(fn: (r) => ({Seconds: float(v: int(v: r._time) - int(v: firstFrame._time)) / 1000000000.0, A: float(v: r._value) * 0.1}))\n"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"strings\"\n\nchoice = ${right:doublequote}\norigin = strings.splitN(v: choice, t: \" / \", i: 2)[0]\nsession = strings.trimPrefix(v: choice, prefix: origin + \" / \")\nrun = from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == origin and r.session == session and r._field == \"signed_be\")\nfirstFrame = run |> first() |> group() |> min(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nrun\n  |> filter(fn: (r) => r.can_id == \"3\")\n  |> window(every: 100ms, createEmpty: false)\n  |> last()\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> map(fn: (r) => ({Seconds: float(v: int(v: r._time) - int(v: firstFrame._time)) / 1000000000.0, B: float(v: r._value) * 0.1}))\n"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 8
+      }
+    },
+    {
+      "id": 304,
+      "title": "Steering Wheel Angle   /   comparison-based",
+      "type": "xychart",
+      "description": "Signed samples in 100 ms intervals. Traces align by elapsed time from the first stored frame.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "mapping": "auto",
+        "series": [
+          {
+            "x": {
+              "matcher": {
+                "id": "byName",
+                "options": "Seconds"
+              }
+            }
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "custom": {
+            "show": "lines",
+            "lineWidth": 2,
+            "axisLabel": "\u00b0"
+          },
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Seconds"
+            },
+            "properties": [
+              {
+                "id": "custom.axisLabel",
+                "value": "Elapsed seconds"
+              },
+              {
+                "id": "unit",
+                "value": "suffix: s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B1E7FF"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    7,
+                    4
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "pluginVersion": "11.1.0",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"strings\"\n\nchoice = ${left:doublequote}\norigin = strings.splitN(v: choice, t: \" / \", i: 2)[0]\nsession = strings.trimPrefix(v: choice, prefix: origin + \" / \")\nrun = from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == origin and r.session == session and r._field == \"signed_be\")\nfirstFrame = run |> first() |> group() |> min(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nrun\n  |> filter(fn: (r) => r.can_id == \"22\")\n  |> window(every: 100ms, createEmpty: false)\n  |> last()\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> map(fn: (r) => ({Seconds: float(v: int(v: r._time) - int(v: firstFrame._time)) / 1000000000.0, A: float(v: r._value) * 0.1}))\n"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"strings\"\n\nchoice = ${right:doublequote}\norigin = strings.splitN(v: choice, t: \" / \", i: 2)[0]\nsession = strings.trimPrefix(v: choice, prefix: origin + \" / \")\nrun = from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == origin and r.session == session and r._field == \"signed_be\")\nfirstFrame = run |> first() |> group() |> min(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nrun\n  |> filter(fn: (r) => r.can_id == \"22\")\n  |> window(every: 100ms, createEmpty: false)\n  |> last()\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> map(fn: (r) => ({Seconds: float(v: int(v: r._time) - int(v: firstFrame._time)) / 1000000000.0, B: float(v: r._value) * 0.1}))\n"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 24,
+        "h": 8
+      }
+    },
+    {
+      "id": 305,
+      "title": "G Force Long   /   comparison-based",
+      "type": "xychart",
+      "description": "Signed samples in 100 ms intervals. Traces align by elapsed time from the first stored frame.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "mapping": "auto",
+        "series": [
+          {
+            "x": {
+              "matcher": {
+                "id": "byName",
+                "options": "Seconds"
+              }
+            }
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "custom": {
+            "show": "lines",
+            "lineWidth": 2,
+            "axisLabel": "G"
+          },
+          "decimals": 2
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Seconds"
+            },
+            "properties": [
+              {
+                "id": "custom.axisLabel",
+                "value": "Elapsed seconds"
+              },
+              {
+                "id": "unit",
+                "value": "suffix: s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B1E7FF"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    7,
+                    4
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "pluginVersion": "11.1.0",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"strings\"\n\nchoice = ${left:doublequote}\norigin = strings.splitN(v: choice, t: \" / \", i: 2)[0]\nsession = strings.trimPrefix(v: choice, prefix: origin + \" / \")\nrun = from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == origin and r.session == session and r._field == \"signed_be\")\nfirstFrame = run |> first() |> group() |> min(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nrun\n  |> filter(fn: (r) => r.can_id == \"19\")\n  |> window(every: 100ms, createEmpty: false)\n  |> last()\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> map(fn: (r) => ({Seconds: float(v: int(v: r._time) - int(v: firstFrame._time)) / 1000000000.0, A: float(v: r._value) * 0.01}))\n"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"strings\"\n\nchoice = ${right:doublequote}\norigin = strings.splitN(v: choice, t: \" / \", i: 2)[0]\nsession = strings.trimPrefix(v: choice, prefix: origin + \" / \")\nrun = from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == origin and r.session == session and r._field == \"signed_be\")\nfirstFrame = run |> first() |> group() |> min(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nrun\n  |> filter(fn: (r) => r.can_id == \"19\")\n  |> window(every: 100ms, createEmpty: false)\n  |> last()\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> map(fn: (r) => ({Seconds: float(v: int(v: r._time) - int(v: firstFrame._time)) / 1000000000.0, B: float(v: r._value) * 0.01}))\n"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 43,
+        "w": 24,
+        "h": 8
+      }
+    },
+    {
+      "id": 306,
+      "title": "G Force Lat   /   comparison-based",
+      "type": "xychart",
+      "description": "Signed samples in 100 ms intervals. Traces align by elapsed time from the first stored frame.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "mapping": "auto",
+        "series": [
+          {
+            "x": {
+              "matcher": {
+                "id": "byName",
+                "options": "Seconds"
+              }
+            }
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "custom": {
+            "show": "lines",
+            "lineWidth": 2,
+            "axisLabel": "G"
+          },
+          "decimals": 2
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Seconds"
+            },
+            "properties": [
+              {
+                "id": "custom.axisLabel",
+                "value": "Elapsed seconds"
+              },
+              {
+                "id": "unit",
+                "value": "suffix: s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B1E7FF"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    7,
+                    4
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "pluginVersion": "11.1.0",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"strings\"\n\nchoice = ${left:doublequote}\norigin = strings.splitN(v: choice, t: \" / \", i: 2)[0]\nsession = strings.trimPrefix(v: choice, prefix: origin + \" / \")\nrun = from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == origin and r.session == session and r._field == \"signed_be\")\nfirstFrame = run |> first() |> group() |> min(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nrun\n  |> filter(fn: (r) => r.can_id == \"18\")\n  |> window(every: 100ms, createEmpty: false)\n  |> last()\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> map(fn: (r) => ({Seconds: float(v: int(v: r._time) - int(v: firstFrame._time)) / 1000000000.0, A: float(v: r._value) * 0.01}))\n"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"strings\"\n\nchoice = ${right:doublequote}\norigin = strings.splitN(v: choice, t: \" / \", i: 2)[0]\nsession = strings.trimPrefix(v: choice, prefix: origin + \" / \")\nrun = from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == origin and r.session == session and r._field == \"signed_be\")\nfirstFrame = run |> first() |> group() |> min(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nrun\n  |> filter(fn: (r) => r.can_id == \"18\")\n  |> window(every: 100ms, createEmpty: false)\n  |> last()\n  |> group()\n  |> sort(columns: [\"_time\"])\n  |> map(fn: (r) => ({Seconds: float(v: int(v: r._time) - int(v: firstFrame._time)) / 1000000000.0, B: float(v: r._value) * 0.01}))\n"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 51,
+        "w": 24,
+        "h": 8
+      }
+    }
+  ],
+  "timepicker": {
+    "hidden": true
+  }
+}

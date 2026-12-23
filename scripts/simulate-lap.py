@@ -20,7 +20,7 @@ def main():
     parser.add_argument('--env-file', type=Path, default=Path('.env'))
     parser.add_argument('--record', type=Path, help='New JSONL path; existing files are never overwritten')
     args = parser.parse_args()
-    # Place the entire lap in the past so Recorded Runs can show it immediately.
+    # Place the entire lap in the past so Run Analysis can show it immediately.
     start_ns = (time.time_ns() // 1_000_000_000 - DURATION_SECONDS) * 1_000_000_000
     session = session_name('simulation-lap', 'no-driver', datetime.fromtimestamp(start_ns / 1e9, timezone.utc))
     path = args.record or Path('data/recordings') / f'{session}.jsonl'
@@ -53,8 +53,8 @@ def main():
                 writer.write(batch)
         except RuntimeError as error:
             parser.exit(1, f'{error}. Recording retained; retry with scripts/replay-usb.py "{path}"\n')
-        print('Uploaded to InfluxDB. Open Recorded Runs:')
-        query = urlencode({'var-session': session, 'from': start_ns // 1_000_000,
+        print('Uploaded to InfluxDB. Open Run Analysis:')
+        query = urlencode({'var-session': session, 'var-origin': 'simulation', 'from': start_ns // 1_000_000,
                            'to': (start_ns + DURATION_SECONDS * 1_000_000_000) // 1_000_000})
         print(f'http://localhost:3000/d/osprey-recorded?{query}')
     else:

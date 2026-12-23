@@ -30,19 +30,23 @@ per channel per second.
 
 | Dashboard | Purpose |
 | --- | --- |
-| [CAN3](http://localhost:3000/d/osprey-can3) | Live USB receiver/Simulation inputs; refreshes every second. Radio reception uses USB receiver. |
-| [Recorded Runs](http://localhost:3000/d/osprey-recorded) | USB and simulated runs; Open run loads the recorded dates and a complete-run Min/Average/Max summary. |
+| [Race Control](http://localhost:3000/d/osprey-can3) | Live CAN3 reception, engine limits, breach history and USB alerts. Choose USB receiver for radio reception. |
+| [Vehicle Dynamics](http://localhost:3000/d/osprey-dynamics) | Brakes, throttle, signed acceleration, G-G plot, steering, suspension and wheel speeds. |
+| [Powertrain](http://localhost:3000/d/osprey-powertrain) | Engine speed, gear, oil pressure against RPM, cooling, battery and fuel. |
+| [Diagnostics](http://localhost:3000/d/osprey-diagnostics) | Freshness, sample age, frame rate, last value and calibration for all 27 channels. |
+| [Run Analysis](http://localhost:3000/d/osprey-recorded) | Search sessions, load exact recorded dates, inspect high readings and review full-run statistics. |
+| [Compare Runs](http://localhost:3000/d/osprey-compare) | Overlay two runs by elapsed seconds from their first stored frames. |
 
 The GUI's **Recorded runs** button opens the most recently started stored run
-at its actual start and end times. Each graph's bottom legend shows the received
+at its actual start and end times. Each sensor time series legend shows the received
 message rate averaged over five seconds. Browser refresh, received message rate
-and the sensor's own sampling rate are separate. Recorded Runs also summarizes
+and the sensor's own sampling rate are separate. Run Analysis also summarizes
 all 27 channels with Min, Average, Max, units, sample counts and calibration
 status. The summary covers the complete selected run even when a graph is zoomed.
 
 ## Thresholds, live alerts and simulation
 
-| Channel | Configured colors in live and recorded dashboards |
+| Channel | Reading colors and graph reference lines |
 | --- | --- |
 | Coolant temperature | Green below 100°C; red at 100°C and above. |
 | Oil temperature | Yellow below 20°F; green from 20°F to below 212°F; red at 212°F and above. |
@@ -59,7 +63,7 @@ See the [alert behavior](docs/technical-reference.md#live-alerting) before testi
 For dashboard testing without the car, start the services and run
 `python scripts/simulate-lap.py --upload` in the project environment. It creates
 a two-minute, 10 Hz run across all 27 channels, including 9,500 RPM and oil above
-212°F. Open the printed Recorded Runs link. Generated runs are marked
+212°F. Open the printed Run Analysis link. Generated runs are marked
 **Simulation** and are not copied to Drive automatically. See
 [Daily operation](docs/session-quickstart.md) for the full workflow.
 
@@ -81,7 +85,8 @@ analysis in Grafana.
 - `firmware/can3_diagnostic/`: troubleshooting sketch with channel names and frame counters.
 - `scripts/`: GUI, capture, replay, lap simulation, Drive-copy retry and credential setup.
 - `src/osprey_telemetry/live/`: receiver, recording, GUI operations, simulation and channel definitions.
-- `config/grafana/`: both dashboards, datasource configuration and live alert provisioning.
+- `config/grafana/` contains dashboard templates, generated JSON, datasource configuration and alert rules.
+  Run `python scripts/build-dashboards.py` after changing the templates, generator or channel map.
 - `data/recordings/`: local JSONL recordings, excluded from Git.
 - `backups/`: local backups, excluded from Git.
 - `tests/`: receiver, recovery, GUI, simulation, run-link, summary and alert-query checks.

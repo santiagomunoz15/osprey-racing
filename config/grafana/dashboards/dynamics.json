@@ -1,0 +1,1410 @@
+{
+  "uid": "osprey-dynamics",
+  "title": "Osprey Racing / Vehicle Dynamics",
+  "schemaVersion": 39,
+  "version": 25,
+  "editable": true,
+  "tags": [
+    "osprey-racing",
+    "can3"
+  ],
+  "timezone": "browser",
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-5m",
+    "to": "now"
+  },
+  "refresh": "1s",
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "source",
+        "label": "Input",
+        "query": "USB receiver : usb,Simulation : simulation",
+        "current": {
+          "text": "USB receiver",
+          "value": "usb"
+        }
+      },
+      {
+        "type": "query",
+        "name": "latest",
+        "hide": 2,
+        "skipUrlSync": true,
+        "query": "data = from(bucket: v.defaultBucket)\n  |> range(start: -365d)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r._field == \"signed_be\" and (r.source == \"usb\" or r.source == \"simulation\"))\nbounds = union(tables: [data |> first(), data |> last()])\n  |> group(columns: [\"session\", \"source\"])\n  |> reduce(identity: {start: 0, stop: 0}, fn: (r, accumulator) => ({\n    start: if accumulator.start == 0 or int(v: r._time) < accumulator.start then int(v: r._time) else accumulator.start,\n    stop: if int(v: r._time) > accumulator.stop then int(v: r._time) else accumulator.stop\n  }))\n  |> group()\n  |> sort(columns: [\"start\"], desc: true)\n\nbounds\n  |> limit(n: 1)\n  |> map(fn: (r) => ({_value: if r.session =~ /^[a-zA-Z0-9_.-]+$/ then\n    \"var-origin=\" + r.source + \"&from=\" + string(v: r.start / 1000000) + \"&to=\" + string(v: r.stop / 1000000 + 1) +\n    \"&var-session=\" + r.session else \"catalog\"}))",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "osprey_usb"
+        },
+        "refresh": 1,
+        "current": {},
+        "options": []
+      }
+    ]
+  },
+  "links": [
+    {
+      "title": "Race Control",
+      "type": "link",
+      "url": "/d/osprey-can3?var-source=${source}",
+      "targetBlank": false
+    },
+    {
+      "title": "Powertrain",
+      "type": "link",
+      "url": "/d/osprey-powertrain?var-source=${source}",
+      "targetBlank": false
+    },
+    {
+      "title": "Diagnostics",
+      "type": "link",
+      "url": "/d/osprey-diagnostics?var-source=${source}",
+      "targetBlank": false
+    },
+    {
+      "title": "Run Analysis",
+      "type": "link",
+      "url": "/d/osprey-recorded?${latest:raw}",
+      "targetBlank": false
+    },
+    {
+      "title": "Compare Runs",
+      "type": "link",
+      "url": "/d/osprey-compare",
+      "targetBlank": false
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "",
+      "type": "text",
+      "description": "",
+      "options": {
+        "mode": "html",
+        "content": "<div style=\"background:#061427;border-left:5px solid #248bff;padding:5px 10px;display:flex;align-items:center;justify-content:space-between;color:#cde8ff\"><img src=\"/public/img/osprey/logo.png\" alt=\"Osprey Racing\" style=\"width:40%;max-width:186px\"><b style=\"font-family:monospace;font-size:18px;letter-spacing:1px\">D14</b><img src=\"/public/img/osprey/d14.png\" alt=\"D14\" style=\"width:37%;max-width:144px\"></div><div style=\"background:#0b2546;color:#99ceff;padding:5px 10px;letter-spacing:2px;font-family:monospace;font-weight:bold\">\u25a6 &nbsp;VEHICLE DYNAMICS</div>"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 9,
+        "h": 4
+      }
+    },
+    {
+      "id": 100,
+      "title": "CAN3   /   ${source:text}",
+      "type": "table",
+      "description": "Stored samples from the selected input. Fresh for 2 s. Latest session and age look back 5 min. Check the launcher for the serial link and local recording state.",
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "noValue": "\u2014",
+          "custom": {
+            "minWidth": 65
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Fresh"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Fresh"
+              },
+              {
+                "id": "unit",
+                "value": "suffix: / 27"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 90
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "orange"
+                    },
+                    {
+                      "value": 27,
+                      "color": "#50A9FF"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Age"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Age"
+              },
+              {
+                "id": "unit",
+                "value": "suffix: s"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Session"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Latest session"
+              }
+            ]
+          }
+        ]
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"internal/debug\"\n\nstamp = now()\nlatest = from(bucket: v.defaultBucket)\n  |> range(start: -5m, stop: stamp)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == \"${source}\" and r._field == \"signed_be\")\n  |> last()\n  |> group(columns: [\"can_id\"])\n  |> max(column: \"_time\")\n  |> map(fn: (r) => ({at: int(v: r._time), session: r.session}))\nunion(tables: [latest, array.from(rows: [{at: 0, session: \"No data\"}])])\n  |> group()\n  |> reduce(identity: {fresh: 0, at: 0, session: \"No data\"}, fn: (r, accumulator) => ({\n    fresh: accumulator.fresh + (if int(v: stamp) - r.at <= 2000000000 then 1 else 0),\n    at: if r.at > accumulator.at then r.at else accumulator.at,\n    session: if r.at > accumulator.at then r.session else accumulator.session\n  }))\n  |> map(fn: (r) => ({Fresh: r.fresh, Age: if r.at == 0 then debug.null(type: \"float\") else float(v: int(v: stamp) - r.at) / 1000000000.0, Session: r.session}))\n"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Fresh": 0,
+              "Age": 1,
+              "Session": 2
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 9,
+        "y": 0,
+        "w": 15,
+        "h": 4
+      }
+    },
+    {
+      "id": 10,
+      "title": "Driver inputs   /   front + rear brake pressure and throttle \u00b7 provisional",
+      "type": "timeseries",
+      "description": "0x002 Front Brake (provisional). User-selected provisional raw / 10; adjust after reference comparison 0x003 Rear Brake (provisional). User-selected provisional raw / 10; adjust after reference comparison 0x022 Throttle (provisional). User-selected provisional raw / 10; adjust after reference comparison Rate counts stored frames over 5 s up to now. Each trace uses the device and session with its latest sample in view. Stale after 2 s.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "pressurepsi",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Front Brake \u00b7 ${__field.labels.receive_rate}"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#50A9FF"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Rear Brake \u00b7 ${__field.labels.receive_rate}"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B1E7FF"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    3
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Throttle \u00b7 ${__field.labels.receive_rate}"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#A59BFF"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.axisSoftMin",
+                "value": 0
+              },
+              {
+                "id": "custom.axisSoftMax",
+                "value": 100
+              }
+            ]
+          }
+        ]
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"2\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"2\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.1, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"3\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"3\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.1, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"34\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"34\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.1, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+        }
+      ],
+      "interval": "100ms",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 7
+      }
+    },
+    {
+      "id": 22,
+      "title": "Longitudinal acceleration",
+      "type": "timeseries",
+      "description": "0x013 G Force Long (comparison-based). 14 counts = 0.14 G Rate counts stored frames over 5 s up to now. Each trace uses the device and session with its latest sample in view. Stale after 2 s.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: G",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "drawStyle": "line",
+            "axisCenteredZero": true,
+            "axisSoftMin": -1,
+            "axisSoftMax": 1
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Longitudinal \u00b7 ${__field.labels.receive_rate}"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#50A9FF"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"19\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"19\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.01, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+        }
+      ],
+      "interval": "100ms",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 12,
+        "h": 7
+      }
+    },
+    {
+      "id": 21,
+      "title": "Lateral acceleration",
+      "type": "timeseries",
+      "description": "0x012 G Force Lat (comparison-based). 1 count = 0.01 G Rate counts stored frames over 5 s up to now. Each trace uses the device and session with its latest sample in view. Stale after 2 s.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: G",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "drawStyle": "line",
+            "axisCenteredZero": true,
+            "axisSoftMin": -2,
+            "axisSoftMax": 2
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Lateral \u00b7 ${__field.labels.receive_rate}"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#50A9FF"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"18\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"18\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.01, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+        }
+      ],
+      "interval": "100ms",
+      "gridPos": {
+        "x": 12,
+        "y": 11,
+        "w": 12,
+        "h": 7
+      }
+    },
+    {
+      "id": 900,
+      "title": "G-G   /   lateral \u00d7 longitudinal",
+      "type": "xychart",
+      "description": "One pair per 100 ms bin from the same device and session. Incomplete bins are omitted. Both axes are signed.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "mapping": "auto",
+        "series": [
+          {
+            "x": {
+              "matcher": {
+                "id": "byName",
+                "options": "Lateral"
+              }
+            },
+            "y": {
+              "matcher": {
+                "id": "byName",
+                "options": "Longitudinal"
+              }
+            }
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "show": "points",
+            "pointSize": {
+              "fixed": 5
+            },
+            "pointShape": "square",
+            "fillOpacity": 55,
+            "axisCenteredZero": true,
+            "axisSoftMin": -1,
+            "axisSoftMax": 1
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "decimals": 2
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Lateral"
+            },
+            "properties": [
+              {
+                "id": "custom.axisLabel",
+                "value": "Lateral G"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Longitudinal"
+            },
+            "properties": [
+              {
+                "id": "custom.axisLabel",
+                "value": "Longitudinal G"
+              }
+            ]
+          }
+        ]
+      },
+      "pluginVersion": "11.1.0",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "// Pair the last received values in matching 100 ms bins, within one device and run.\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == \"${source}\" and ((r.can_id == \"18\" and r._field == \"signed_be\") or (r.can_id == \"19\" and r._field == \"signed_be\")))\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\nplot\n  |> aggregateWindow(every: 100ms, fn: last, createEmpty: false)\n  |> group(columns: [\"device\", \"session\", \"source\"])\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"channel\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => exists r.g_lat and exists r.g_long)\n  |> map(fn: (r) => ({Lateral: float(v: r.g_lat) * 0.01, Longitudinal: float(v: r.g_long) * 0.01}))\n  |> group()\n"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 10
+      }
+    },
+    {
+      "id": 23,
+      "title": "Vertical acceleration",
+      "type": "timeseries",
+      "description": "0x014 G Force Vert (comparison-based). 101 counts = 1.01 G Rate counts stored frames over 5 s up to now. Each trace uses the device and session with its latest sample in view. Stale after 2 s.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: G",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "drawStyle": "line",
+            "axisSoftMin": 0,
+            "axisSoftMax": 2
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Vertical \u00b7 ${__field.labels.receive_rate}"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#50A9FF"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"20\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"20\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.01, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+        }
+      ],
+      "interval": "100ms",
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 10
+      }
+    },
+    {
+      "id": 13,
+      "title": "Steering wheel + steered angle",
+      "type": "timeseries",
+      "description": "0x016 Steering Wheel Angle (comparison-based). -37 counts = -3.7 degrees 0x017 Steered Angle (comparison-based). -1198 counts = -119.8 degrees Rate counts stored frames over 5 s up to now. Each trace uses the device and session with its latest sample in view. Stale after 2 s.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "degree",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Steering Wheel Angle \u00b7 ${__field.labels.receive_rate}"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#50A9FF"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Steered Angle \u00b7 ${__field.labels.receive_rate}"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B1E7FF"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    3
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"22\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"22\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.1, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"23\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"23\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.1, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+        }
+      ],
+      "interval": "100ms",
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 7
+      }
+    },
+    {
+      "id": 24,
+      "title": "Yaw rate   /   raw",
+      "type": "timeseries",
+      "description": "0x023 Yaw Rate (scaling pending). Nonzero raw/dash pair or MoTeC transmit conversion required; workbook unit: unconfirmed Rate counts stored frames over 5 s up to now. Each trace uses the device and session with its latest sample in view. Stale after 2 s.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Yaw (raw) \u00b7 ${__field.labels.receive_rate}"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#50A9FF"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"35\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"35\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 1.0, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+        }
+      ],
+      "interval": "100ms",
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 7
+      }
+    },
+    {
+      "id": 25,
+      "type": "row",
+      "collapsed": false,
+      "panels": [],
+      "title": "SUSPENSION   /   rear calibration pending",
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 26,
+      "title": "Sus Pos FL",
+      "type": "timeseries",
+      "description": "0x018 Sus Pos FL (comparison-based). Workbook comparisons imply hundredths of mm; readings were not identical snapshots, confirm side by side Rate counts stored frames over 5 s up to now. Each trace uses the device and session with its latest sample in view. Stale after 2 s.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: mm",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Sus Pos FL \u00b7 ${__field.labels.receive_rate}"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794F2"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"24\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"24\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.01, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+        }
+      ],
+      "interval": "100ms",
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 12,
+        "h": 6
+      }
+    },
+    {
+      "id": 27,
+      "title": "Sus Pos FR",
+      "type": "timeseries",
+      "description": "0x019 Sus Pos FR (comparison-based). Workbook comparisons imply hundredths of mm; readings were not identical snapshots, confirm side by side Rate counts stored frames over 5 s up to now. Each trace uses the device and session with its latest sample in view. Stale after 2 s.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: mm",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Sus Pos FR \u00b7 ${__field.labels.receive_rate}"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FF9830"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"25\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"25\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.01, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+        }
+      ],
+      "interval": "100ms",
+      "gridPos": {
+        "x": 12,
+        "y": 36,
+        "w": 12,
+        "h": 6
+      }
+    },
+    {
+      "id": 28,
+      "title": "Sus Pos RL",
+      "type": "timeseries",
+      "description": "0x020 Sus Pos RL (calibration pending). Workbook comparisons imply hundredths of mm; readings were not identical snapshots, confirm side by side Rate counts stored frames over 5 s up to now. Each trace uses the device and session with its latest sample in view. Stale after 2 s.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: mm",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Sus Pos RL \u00b7 ${__field.labels.receive_rate}"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#73BF69"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"32\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"32\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.01, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+        }
+      ],
+      "interval": "100ms",
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 12,
+        "h": 6
+      }
+    },
+    {
+      "id": 29,
+      "title": "Sus Pos RR",
+      "type": "timeseries",
+      "description": "0x021 Sus Pos RR (calibration pending). Workbook comparisons imply hundredths of mm; readings were not identical snapshots, confirm side by side Rate counts stored frames over 5 s up to now. Each trace uses the device and session with its latest sample in view. Stale after 2 s.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: mm",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Sus Pos RR \u00b7 ${__field.labels.receive_rate}"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B877D9"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"33\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"33\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.01, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+        }
+      ],
+      "interval": "100ms",
+      "gridPos": {
+        "x": 12,
+        "y": 42,
+        "w": 12,
+        "h": 6
+      }
+    },
+    {
+      "id": 31,
+      "title": "Wheel speeds   /   all corners \u00b7 provisional",
+      "type": "timeseries",
+      "description": "0x024 Wheel Speed FL (provisional). User-selected provisional raw / 10; adjust after reference comparison 0x025 Wheel Speed FR (provisional). User-selected provisional raw / 10; adjust after reference comparison 0x026 Wheel Speed RL (provisional). User-selected provisional raw / 10; adjust after reference comparison 0x027 Wheel Speed RR (provisional). User-selected provisional raw / 10; adjust after reference comparison Rate counts stored frames over 5 s up to now. Each trace uses the device and session with its latest sample in view. Stale after 2 s.",
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: m/s",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#50A9FF"
+          },
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "drawStyle": "line"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Wheel Speed FL \u00b7 ${__field.labels.receive_rate}"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794F2"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Wheel Speed FR \u00b7 ${__field.labels.receive_rate}"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FF9830"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Wheel Speed RL \u00b7 ${__field.labels.receive_rate}"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#73BF69"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "D"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Wheel Speed RR \u00b7 ${__field.labels.receive_rate}"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B877D9"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "datasource": {
+        "type": "influxdb",
+        "uid": "osprey_usb"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"36\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"36\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.1, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"37\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"37\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.1, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"38\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"38\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.1, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "osprey_usb"
+          },
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"39\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"39\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.1, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+        }
+      ],
+      "interval": "100ms",
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 24,
+        "h": 8
+      }
+    }
+  ],
+  "timepicker": {
+    "refresh_intervals": [
+      "1s",
+      "2s",
+      "5s",
+      "10s",
+      "30s",
+      "1m"
+    ]
+  }
+}

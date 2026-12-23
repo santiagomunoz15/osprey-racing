@@ -15,7 +15,7 @@ LEGACY_SESSION = 'can3-all-live-20261111'
 LEGACY_SESSION_NAME = '2026-11-11__17-11-50__shop__no-driver'
 
 
-def recorded_run_url(session, start_ns, last_ns):
+def recorded_run_url(session, start_ns, last_ns, source=None):
     """Influx range stops are exclusive; include the final sample when rounding."""
     if start_ns < 0 or last_ns < start_ns:
         raise ValueError('Invalid recorded run bounds.')
@@ -23,9 +23,12 @@ def recorded_run_url(session, start_ns, last_ns):
     stop_ms = max(start_ms + 1, last_ns // 1_000_000 + 1)
     if session == LEGACY_SESSION:
         session = LEGACY_SESSION_NAME
-    return RECORDED_DASHBOARD + '?' + urlencode({
-        'var-session': session, 'from': start_ms, 'to': stop_ms,
-    })
+    params = {'var-session': session, 'from': start_ms, 'to': stop_ms}
+    if source is not None:
+        if source not in ('usb', 'simulation'):
+            raise ValueError('Unknown telemetry source.')
+        params['var-origin'] = source
+    return RECORDED_DASHBOARD + '?' + urlencode(params)
 
 
 def latest_recorded_url(root):
@@ -47,7 +50,7 @@ union(tables: [data |> first(), data |> last()])
   |> group()
   |> sort(columns: ["start_ns"], desc: true)
   |> limit(n: 1)
-  |> keep(columns: ["session", "start_ns", "end_ns"])
+  |> keep(columns: ["session", "source", "start_ns", "end_ns"])
 '''
     url = os.getenv('INFLUX_URL', 'http://127.0.0.1:8086').rstrip('/')
     url += '/api/v2/query?' + urlencode({'org': os.getenv('INFLUX_ORG', 'osprey-racing')})
@@ -74,4 +77,4 @@ union(tables: [data |> first(), data |> last()])
     if len(rows) != 1:
         raise ValueError('Unexpected recorded run query response.')
     row = rows[0]
-    return recorded_run_url(row['session'], int(row['start_ns']), int(row['end_ns']))
+    return recorded_run_url(row['session'], int(row['start_ns']), int(row['end_ns']), row.get('source'))

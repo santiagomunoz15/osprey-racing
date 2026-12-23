@@ -37,10 +37,10 @@ class RecordedRunTests(unittest.TestCase):
                          ['2026-11-11__17-11-50__shop__no-driver'])
 
     def test_latest_run_query_uses_stored_bounds_and_annotated_csv(self):
-        response = (b'#datatype,string,long,string,long,long\r\n'
-                    b'#group,false,false,false,false,false\r\n'
-                    b',result,table,session,start_ns,end_ns\r\n'
-                    b',_result,0,simulation-lap,1796696316000000000,1796696435900000026\r\n')
+        response = (b'#datatype,string,long,string,string,long,long\r\n'
+                    b'#group,false,false,false,false,false,false\r\n'
+                    b',result,table,session,source,start_ns,end_ns\r\n'
+                    b',_result,0,simulation-lap,simulation,1796696316000000000,1796696435900000026\r\n')
         environment = {'INFLUX_DB_API_TOKEN': 'test-token', 'INFLUX_URL': 'http://influx.test:8086',
                        'INFLUX_ORG': 'Osprey Racing', 'INFLUX_BUCKET': 'test-bucket'}
         with patch.dict(os.environ, environment, clear=True), \
@@ -48,7 +48,8 @@ class RecordedRunTests(unittest.TestCase):
              patch.object(recorded_runs, 'urlopen', return_value=io.BytesIO(response)) as request:
             url = recorded_runs.latest_recorded_url(ROOT)
         self.assertEqual(parse_qs(urlsplit(url).query), {
-            'var-session': ['simulation-lap'], 'from': ['1796696316000'], 'to': ['1796696435901'],
+            'var-session': ['simulation-lap'], 'var-origin': ['simulation'],
+            'from': ['1796696316000'], 'to': ['1796696435901'],
         })
         load.assert_called_once_with(ROOT / '.env')
         call = request.call_args
