@@ -406,9 +406,9 @@
     },
     {
       "id": 6,
-      "title": "Oil pressure + temperature   /   provisional",
+      "title": "Oil pressure + temperature",
       "type": "timeseries",
-      "description": "0x006 Oil Pressure (provisional). User-selected provisional raw / 10; adjust after reference comparison 0x007 Oil Temperature (provisional). User-selected provisional raw / 10; adjust after reference comparison Rate counts stored frames over 5 s up to now. Each trace uses the device and session with its latest sample in view. Stale after 2 s.",
+      "description": "0x006 Oil Pressure (range-based). Lot 18 median 3303 counts gives 33.03 psi against the 30-33 psi reference. 0x007 Oil Temperature (range-based). December 16 warm-up tracked coolant from 22 to 81 \u00b0C. Confirm against the dash. Rate counts stored frames over 5 s up to now. Each trace uses the device and session with its latest sample in view. Stale after 2 s.",
       "options": {
         "legend": {
           "showLegend": true,
@@ -423,7 +423,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "pressurepsi",
-          "decimals": 1,
+          "decimals": 2,
           "color": {
             "mode": "fixed",
             "fixedColor": "#50A9FF"
@@ -446,11 +446,11 @@
                 "color": "yellow"
               },
               {
-                "value": 20,
+                "value": -6.7,
                 "color": "green"
               },
               {
-                "value": 212,
+                "value": 100,
                 "color": "red"
               }
             ]
@@ -502,7 +502,7 @@
               },
               {
                 "id": "unit",
-                "value": "fahrenheit"
+                "value": "celsius"
               },
               {
                 "id": "custom.axisPlacement",
@@ -518,11 +518,11 @@
                       "color": "yellow"
                     },
                     {
-                      "value": 20,
+                      "value": -6.7,
                       "color": "green"
                     },
                     {
-                      "value": 212,
+                      "value": 100,
                       "color": "red"
                     }
                   ]
@@ -550,7 +550,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"6\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"6\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.1, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"6\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"6\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.01, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         },
         {
           "refId": "Temperature",
@@ -571,9 +571,9 @@
     },
     {
       "id": 901,
-      "title": "Oil pressure* vs RPM (raw)",
+      "title": "Oil pressure vs RPM (raw)",
       "type": "xychart",
-      "description": "One pair per 100 ms bin from the same device and session. Incomplete bins are omitted. * Provisional pressure. RPM scaling pending.",
+      "description": "One pair per 100 ms bin from the same device and session. Incomplete bins are omitted. Pressure scale inferred from run data. RPM scaling pending.",
       "options": {
         "legend": {
           "showLegend": true,
@@ -657,7 +657,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "// Pair the last received values in matching 100 ms bins, within one device and run.\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == \"${source}\" and ((r.can_id == \"8\" and r._field == \"signed_be\") or (r.can_id == \"6\" and r._field == \"signed_be\")))\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\nplot\n  |> aggregateWindow(every: 100ms, fn: last, createEmpty: false)\n  |> group(columns: [\"device\", \"session\", \"source\"])\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"channel\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => exists r.engine_speed and exists r.oil_pressure)\n  |> map(fn: (r) => ({RPM: float(v: r.engine_speed) * 1.0, Oil: float(v: r.oil_pressure) * 0.1}))\n  |> group()\n"
+          "query": "// Pair the last received values in matching 100 ms bins, within one device and run.\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and r.source == \"${source}\" and ((r.can_id == \"8\" and r._field == \"signed_be\") or (r.can_id == \"6\" and r._field == \"signed_be\")))\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\nplot\n  |> aggregateWindow(every: 100ms, fn: last, createEmpty: false)\n  |> group(columns: [\"device\", \"session\", \"source\"])\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"channel\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => exists r.engine_speed and exists r.oil_pressure)\n  |> map(fn: (r) => ({RPM: float(v: r.engine_speed) * 1.0, Oil: float(v: r.oil_pressure) * 0.01}))\n  |> group()\n"
         }
       ],
       "gridPos": {
@@ -754,9 +754,9 @@
     },
     {
       "id": 4,
-      "title": "Coolant pressure   /   provisional",
+      "title": "Coolant pressure",
       "type": "timeseries",
-      "description": "0x004 Coolant Pressure (provisional). User-selected provisional raw / 10; adjust after reference comparison Rate counts stored frames over 5 s up to now. Each trace uses the device and session with its latest sample in view. Stale after 2 s.",
+      "description": "0x004 Coolant Pressure (range-based). Lot 18 peak 3134 counts gives 31.34 psi against the expected ~30 psi. Check cold zero. Rate counts stored frames over 5 s up to now. Each trace uses the device and session with its latest sample in view. Stale after 2 s.",
       "options": {
         "legend": {
           "showLegend": true,
@@ -771,7 +771,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "pressurepsi",
-          "decimals": 1,
+          "decimals": 2,
           "color": {
             "mode": "fixed",
             "fixedColor": "#50A9FF"
@@ -817,7 +817,7 @@
             "type": "influxdb",
             "uid": "osprey_usb"
           },
-          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"4\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"4\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.1, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
+          "query": "import \"array\"\nimport \"date\"\nimport \"math\"\nimport \"internal/debug\"\n\nrateEnd = now()\nrecent = from(bucket: v.defaultBucket)\n  |> range(start: date.sub(d: 5s, from: rateEnd), stop: rateEnd)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"4\" and r._field == \"signed_be\") and r.source == \"${source}\")\n  |> map(fn: (r) => ({_time: r._time, frames: 1}))\nhealth = union(tables: [recent, array.from(rows: [{_time: time(v: 0), frames: 0}])])\n  |> group()\n  |> reduce(identity: {frames: 0, last: time(v: 0)}, fn: (r, accumulator) => ({\n      frames: accumulator.frames + r.frames,\n      last: if r._time > accumulator.last then r._time else accumulator.last\n  }))\n  |> findRecord(fn: (key) => true, idx: 0)\nstale = health.frames > 0 and int(v: rateEnd) - int(v: health.last) > 2000000000\nrateLabel = if health.frames == 0 then \"0 Hz \u00b7 No data\"\n  else if stale then \"0 Hz \u00b7 Stale\"\n  else string(v: math.round(x: float(v: health.frames) / 5.0 * 10.0) / 10.0) + \" Hz\"\n\nvisible = from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"can3_raw\" and (r.can_id == \"4\" and r._field == \"signed_be\") and r.source == \"${source}\")\n// Keep overlapping captures from interleaving on a single trace.\nlatest = visible |> last() |> group() |> max(column: \"_time\") |> findRecord(fn: (key) => true, idx: 0)\nplot = visible\n  |> filter(fn: (r) => r.session == latest.session and r.device == latest.device)\n  |> group(columns: [\"channel\", \"session\", \"device\", \"_field\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: true)\n  |> keep(columns: [\"_time\", \"_value\"])\n  |> map(fn: (r) => ({_time: r._time, _value: float(v: r._value) * 0.01, receive_rate: rateLabel}))\n// A null sample keeps the legend visible for channels with no data; never invent a sensor value.\nempty = array.from(rows: [{_time: date.sub(d: 1ns, from: v.timeRangeStop), _value: debug.null(type: \"float\"), receive_rate: rateLabel}])\nunion(tables: [plot, empty])\n  |> group(columns: [\"receive_rate\"])\n  |> sort(columns: [\"_time\"])\n"
         }
       ],
       "interval": "100ms",

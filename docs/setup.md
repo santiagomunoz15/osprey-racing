@@ -202,7 +202,7 @@ it into InfluxDB. Generation is offline and does not take two minutes to run.
 Open its printed **Run Analysis** link to load the simulated lap and its
 absolute start/end dates together. The catalog's **Origin** column labels it
 **Simulation**; it is not a live car test. RPM reaches 9,500 at 40–46 seconds to
-exercise the 9,000 threshold, and oil temperature crosses 212°F later in the lap.
+exercise the 9,000 threshold, and oil temperature crosses 100°C later in the lap.
 These values illustrate the graphs and do not establish sensor calibration or
 safe operating limits.
 
@@ -218,6 +218,6 @@ catalog to load the test's actual time range. The GUI's **Recorded runs** button
 opens the latest stored run with those bounds automatically. Check **Run summary**
 for Min, Average and Max across all 27 channels. The
 demonstration contains 1,200 samples per channel; its RPM maximum should be 9,500
-and its oil-temperature maximum 218°F. Zooming a graph leaves this summary unchanged.
+and its oil-temperature maximum 103.3°C. Zooming a graph leaves this summary unchanged.
 
 Continue with [Daily operation](session-quickstart.md).

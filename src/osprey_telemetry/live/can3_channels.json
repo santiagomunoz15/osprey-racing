@@ -78,13 +78,13 @@
     "sensor_note": "0.0",
     "dash_note": "",
     "display": {
-      "factor": 0.1,
+      "factor": 0.01,
       "offset": 0,
       "grafana_unit": "pressurepsi",
-      "decimals": 1,
+      "decimals": 2,
       "field": "signed_be",
-      "status": "provisional",
-      "evidence": "User-selected provisional raw / 10; adjust after reference comparison"
+      "status": "range-based",
+      "evidence": "Lot 18 peak 3134 counts gives 31.34 psi against the expected ~30 psi. Check cold zero."
     }
   },
   {
@@ -122,13 +122,13 @@
     "sensor_note": "30-33",
     "dash_note": "",
     "display": {
-      "factor": 0.1,
+      "factor": 0.01,
       "offset": 0,
       "grafana_unit": "pressurepsi",
-      "decimals": 1,
+      "decimals": 2,
       "field": "signed_be",
-      "status": "provisional",
-      "evidence": "User-selected provisional raw / 10; adjust after reference comparison"
+      "status": "range-based",
+      "evidence": "Lot 18 median 3303 counts gives 33.03 psi against the 30-33 psi reference."
     }
   },
   {
@@ -140,17 +140,17 @@
     "key": "oil_temperature",
     "can_id_hex": "0x007",
     "verified": true,
-    "units": "farenheit",
+    "units": "\u00b0C",
     "sensor_note": "210.0",
     "dash_note": "",
     "display": {
       "factor": 0.1,
       "offset": 0,
-      "grafana_unit": "fahrenheit",
+      "grafana_unit": "celsius",
       "decimals": 1,
       "field": "signed_be",
-      "status": "provisional",
-      "evidence": "User-selected provisional raw / 10; adjust after reference comparison"
+      "status": "range-based",
+      "evidence": "December 16 warm-up tracked coolant from 22 to 81 \u00b0C. Confirm against the dash."
     }
   },
   {

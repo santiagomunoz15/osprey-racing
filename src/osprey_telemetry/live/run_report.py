@@ -12,7 +12,7 @@ from .recording import read_points
 
 _FIELDS = re.compile(r'unsigned_be=(\d+)i,signed_be=(-?\d+)i ')
 _CHANNEL = re.compile(r',can_id=(\d+),channel=[a-z0-9_]+ ')
-_UNIT = {'Celcius': '°C', 'farenheit': '°F', 'Degrees': '°', 'Gear': 'gear', 'Ratio': 'λ'}
+_UNIT = {'Celcius': '°C', 'Degrees': '°', 'Gear': 'gear', 'Ratio': 'λ'}
 _RULES = Path(__file__).resolve().parents[3] / 'config/grafana/provisioning/alerting/live-thresholds.json'
 
 

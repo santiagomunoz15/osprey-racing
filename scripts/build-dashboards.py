@@ -13,7 +13,7 @@ CONFIG = ROOT / 'config/grafana'
 DS = {'type': 'influxdb', 'uid': 'osprey_usb'}
 BLUE, ICE = '#50A9FF', '#B1E7FF'
 CORNERS = ('#5794F2', '#FF9830', '#73BF69', '#B877D9')
-LIMITS = {8: 9000, 5: 100, 7: 212}
+LIMITS = {8: 9000, 5: 100, 7: 100}
 LIVE = 'r.source == "${source}"'
 ORIGIN = 'r.source == "${origin}"'
 RUN = (ORIGIN + ' and (r.session == ${session:doublequote} or '
@@ -49,7 +49,7 @@ def calibration(n):
 
 
 def unit(n):
-    return {5: '°C', 7: '°F', 8: 'raw counts', 17: 'raw counts', 35: 'raw counts',
+    return {5: '°C', 7: '°C', 8: 'raw counts', 17: 'raw counts', 35: 'raw counts',
             9: 'λ', 21: 'gear', 22: '°', 23: '°'}.get(n, CHANNELS[n]['units'])
 
 
@@ -79,7 +79,7 @@ def thresholds(*steps):
 
 
 def limits(n, low=False):
-    base = [(None, 'yellow'), (20, 'green')] if n == 7 and low else [(None, 'green')]
+    base = [(None, 'yellow'), (-6.7, 'green')] if n == 7 and low else [(None, 'green')]
     return thresholds(*base, (LIMITS[n], 'red'))
 
 
@@ -169,7 +169,7 @@ union(tables: [samples, empty])
     overrides = []
     for n in ids:
         c = CHANNELS[n]
-        label = {6: 'Oil pressure*', 1: 'Battery', 8: 'RPM (raw)'}.get(n, c['name'])
+        label = {6: 'Oil pressure', 1: 'Battery', 8: 'RPM (raw)'}.get(n, c['name'])
         props = dict(displayName=label, unit=display(n)['grafana_unit'], decimals=display(n)['decimals'])
         if n in LIMITS:
             props.update(color=dict(mode='thresholds'), thresholds=limits(n, True))
@@ -184,7 +184,7 @@ union(tables: [samples, empty])
     return panel(1000, title, 'stat', query, overrides=overrides, options=options,
                  defaults=dict(color=fixed(BLUE), noValue='—', mappings=[dict(type='special', options=dict(
                      match='null', result=dict(text='—', color='yellow')))]),
-                 note='* Provisional oil pressure. Gear 0 is neutral. ' +
+                 note='Gear 0 is neutral. ' +
                  ('Last value per channel in the selected window.' if recorded else 'Only samples from the last 2 s.'))
 
 
@@ -276,12 +276,12 @@ def scatter(oil=False, recorded=False):
     if not oil:
         custom.update(axisCenteredZero=True, axisSoftMin=-1, axisSoftMax=1)
     labels = ('RPM · raw', 'Oil pressure · psi') if oil else ('Lateral G', 'Longitudinal G')
-    return panel(901 if oil else 900, 'Oil pressure* vs RPM (raw)' if oil else 'G-G   /   lateral × longitudinal',
+    return panel(901 if oil else 900, 'Oil pressure vs RPM (raw)' if oil else 'G-G   /   lateral × longitudinal',
                  'xychart', query, defaults=dict(custom=custom, color=fixed(BLUE), decimals=2),
                  options=xy_options(x, y), overrides=[override(x, {'custom.axisLabel': labels[0]}),
                                                     override(y, {'custom.axisLabel': labels[1]})],
                  note='One pair per 100 ms bin from the same device and session. Incomplete bins are omitted. '
-                      + ('* Provisional pressure. RPM scaling pending.' if oil else 'Both axes are signed.'))
+                      + ('Pressure scale inferred from run data. RPM scaling pending.' if oil else 'Both axes are signed.'))
 
 
 def catalog():
@@ -406,10 +406,10 @@ def race_control():
     d = dashboard('can3')
     row(d, 4, (9, banner('can3')), (15, health()))
     row(d, 4, (8, high_card(1100, 8, 'RPM raw   /   9,000')),
-        (8, high_card(1101, 5, 'Coolant   /   100 °C')), (8, high_card(1102, 7, 'Oil*   /   212 °F')))
+        (8, high_card(1101, 5, 'Coolant   /   100 °C')), (8, high_card(1102, 7, 'Oil   /   100 °C')))
     row(d, 3, (24, last_values([1, 6, 21])))
     row(d, 6, (12, trace(8, 'Engine speed   /   raw', 8)),
-        (12, trace(6, 'Oil pressure + temperature   /   provisional', 6, 7)))
+        (12, trace(6, 'Oil pressure + temperature', 6, 7)))
     row(d, 6, (12, trace(5, 'Coolant temperature', 5)), (12, trace(3, 'Battery voltage', 1)))
     row(d, 7, (24, table(1103, 'Threshold breaches   /   last 60 s   ·   ${source:text}', flux('breaches'), {
         'Time': {'unit': 'dateTimeAsLocal'}, 'Channel': {'custom.width': 255},
@@ -439,9 +439,9 @@ def powertrain(d, recorded=False):
     def graph(*args):
         return trace(*args, recorded=recorded)
     row(d, 7, (16, graph(8, 'Engine speed   /   raw', 8)), (8, graph(12, 'Gear   /   0 = neutral', 21)))
-    row(d, 8, (12, graph(6, 'Oil pressure + temperature   /   provisional', 6, 7)),
+    row(d, 8, (12, graph(6, 'Oil pressure + temperature', 6, 7)),
         (12, scatter(oil=True, recorded=recorded)))
-    row(d, 7, (8, graph(5, 'Coolant temperature', 5)), (8, graph(4, 'Coolant pressure   /   provisional', 4)),
+    row(d, 7, (8, graph(5, 'Coolant temperature', 5)), (8, graph(4, 'Coolant pressure', 4)),
         (8, graph(3, 'Battery voltage', 1)))
     row(d, 7, (8, graph(17, 'Lambda   /   provisional', 9)), (8, graph(18, 'Fuel pressure   /   provisional', 16)),
         (8, graph(19, 'Fuel level   /   raw', 17)))

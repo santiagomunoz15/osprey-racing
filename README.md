@@ -49,7 +49,7 @@ status. The summary covers the complete selected run even when a graph is zoomed
 | Channel | Reading colors and graph reference lines |
 | --- | --- |
 | Coolant temperature | Green below 100°C; red at 100°C and above. |
-| Oil temperature | Yellow below 20°F; green from 20°F to below 212°F; red at 212°F and above. |
+| Oil temperature | Yellow below -6.7°C; green from -6.7°C to below 100°C; red at 100°C and above. |
 | Engine speed | Green below 9,000; red at 9,000 and above, assuming one raw count equals one RPM. |
 
 CAN3 shows three live high-limit cards, a last-60-seconds threshold-breach table
@@ -63,7 +63,7 @@ See the [alert behavior](docs/technical-reference.md#live-alerting) before testi
 For dashboard testing without the car, start the services and run
 `python scripts/simulate-lap.py --upload` in the project environment. It creates
 a two-minute, 10 Hz run across all 27 channels, including 9,500 RPM and oil above
-212°F. Open the printed Run Analysis link. Generated runs are marked
+100°C. Open the printed Run Analysis link. Generated runs are marked
 **Simulation** and are not copied to Drive automatically. See
 [Daily operation](docs/session-quickstart.md) for the full workflow.
 

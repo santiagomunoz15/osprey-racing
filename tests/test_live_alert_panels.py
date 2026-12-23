@@ -90,7 +90,7 @@ class LiveAlertPanelFluxTests(unittest.TestCase):
                 self.assertEqual(rows[0]['status'], 'Below high limit')
 
     def test_exact_high_limits_and_scaling(self):
-        for panel, channel, raw, value in ((1100, 8, 9000, 9000), (1101, 5, 1000, 100), (1102, 7, 2120, 212)):
+        for panel, channel, raw, value in ((1100, 8, 9000, 9000), (1101, 5, 1000, 100), (1102, 7, 1000, 100)):
             with self.subTest(panel=panel):
                 row = self.query(panel, [self.sample(100, channel, raw)])[0]
                 self.assertEqual(float(row['_value']), value)
@@ -126,10 +126,10 @@ class LiveAlertPanelFluxTests(unittest.TestCase):
 
     def test_breach_log_covers_all_three_limits_in_engineering_units(self):
         rows = self.query(1103, [self.sample(200, 8, 9000), self.sample(200, 5, 1000),
-                                 self.sample(200, 7, 2120)])
+                                 self.sample(200, 7, 1000)])
         self.assertEqual({row['Channel']: (float(row['Peak']), row['Unit']) for row in rows},
                          {'RPM (raw)': (9000, 'RPM assumed'), 'Coolant temperature': (100, '°C'),
-                          'Oil temperature (provisional)': (212, '°F')})
+                          'Oil temperature': (100, '°C')})
 
     def test_breach_log_expires_after_one_minute_and_ignores_below_limit(self):
         self.assertEqual(self.query(1103, [self.sample(60001, 8, 9500), self.sample(100, 8, 8999)]), [])

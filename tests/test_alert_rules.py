@@ -121,7 +121,7 @@ class AlertRuleEvaluationTests(unittest.TestCase):
         return values, result
 
     def test_all_threshold_boundaries_use_engineering_units_and_include_exact_limit(self):
-        for rule, raw_limit in zip(RULES, (9000, 1000, 2120)):
+        for rule, raw_limit in zip(RULES, (9000, 1000, 1000)):
             for delta, expected in ((-1, 0), (0, 1), (1, 1)):
                 with self.subTest(rule=rule['uid'], raw=raw_limit + delta):
                     values, _ = self.evaluate(rule, [self.fixture(raw_limit + delta)])

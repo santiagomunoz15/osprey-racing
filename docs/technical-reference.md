@@ -159,10 +159,10 @@ big-endian counts. Offsets are currently zero.
 | 0x001 | Battery Volts | raw / 100 | V | comparison-based |
 | 0x002 | Front Brake | raw / 10 | psi | provisional |
 | 0x003 | Rear Brake | raw / 10 | psi | provisional |
-| 0x004 | Coolant Pressure | raw / 10 | psi | provisional |
+| 0x004 | Coolant Pressure | raw / 100 | psi | range-based |
 | 0x005 | Coolant Temperature | raw / 10 | °C | comparison-based |
-| 0x006 | Oil Pressure | raw / 10 | psi | provisional |
-| 0x007 | Oil Temperature | raw / 10 | °F | provisional |
+| 0x006 | Oil Pressure | raw / 100 | psi | range-based |
+| 0x007 | Oil Temperature | raw / 10 | °C | range-based |
 | 0x008 | RPM | raw counts | raw RPM counts | scaling pending |
 | 0x009 | Lambda | raw / 10 | Ratio | provisional |
 | 0x010 | Fuel Pressure | raw / 100 | psi | provisional |
@@ -183,6 +183,14 @@ big-endian counts. Offsets are currently zero.
 | 0x025 | Wheel Speed FR | raw / 10 | m/s | provisional |
 | 0x026 | Wheel Speed RL | raw / 10 | m/s | provisional |
 | 0x027 | Wheel Speed RR | raw / 10 | m/s | provisional |
+
+Range-based conversions are estimates from December 16, 2026 USB recordings.
+The 11:20 Lot 18 run peaked at 3,134 coolant pressure counts (31.34 psi)
+and had median oil pressure of 3,303 counts (33.03 psi). Cold shop coolant
+pressure started at 20.06 psi. Check the sensor offset and pressure reference
+before treating it as gauge pressure. Oil started at 22 °C alongside 15 °C
+coolant in the shop and reached 81 °C on track. Verify all three against
+simultaneous dash readings. Regenerate older simulated laps for these scales.
 
 Comparison-based factors come from the dash observations. Provisional factors
 were selected for initial visualization and need nonzero reference comparisons.
@@ -248,7 +256,7 @@ requires the suspension geometry/motion ratio.
   The calculation works with existing recordings and requires no firmware change.
 - **Colors:** FL blue, FR orange, RL green, RR purple for suspension and wheel speed.
 - **Suspension:** fixed mm suffix with two decimals, avoiding automatic unit-prefix changes.
-- **Oil:** pressure and temperature share one graph, psi on the left and °F on the right.
+- **Oil:** pressure and temperature share one graph, psi on the left and °C on the right.
 - **Thresholds** use colored reference lines over blue traces. High-limit cards
   change color at the values listed below. Historical last readings also show
   the low oil temperature threshold.
@@ -265,8 +273,8 @@ workflow does not use CSV import/export, PostgreSQL or Prometheus.
 
 Race Control shows three high-limit cards, **Threshold breaches / last 60 s**, and
 **Live receiver alerts / USB receiver**. The limits are RPM ≥9,000 raw counts
-(assuming counts equal RPM), coolant ≥100°C, and oil temperature ≥212°F.
-The lower oil-temperature threshold of 20°F remains a yellow graph color and
+(assuming counts equal RPM), coolant ≥100°C, and oil temperature ≥100°C.
+The lower oil-temperature threshold of -6.7°C remains a yellow graph color and
 does not have a native alert rule. These values are configured review thresholds,
 not independently validated engine operating limits.
 
@@ -312,7 +320,7 @@ samples, uploads them and prints a Run Analysis link with absolute dates. Omit
 has `source=simulation`, a session name containing `simulation-lap` and an
 **Origin** of **Simulation** in the catalog; it is not copied to Drive.
 
-The scenario holds 9,500 RPM at 40–46 seconds and oil above 212°F during the later
+The scenario holds 9,500 RPM at 40–46 seconds and oil above 100°C during the later
 part of the lap, alongside acceleration, braking, corners and suspension bumps.
 Its current coolant profile remains below 100°C. These values exercise graph
 behavior; they are not car measurements, a calibrated vehicle model or proposed

@@ -195,7 +195,7 @@
         },
         {
           "uid": "osprey-live-oil-high",
-          "title": "Oil temperature ≥ 212 °F",
+          "title": "Oil temperature ≥ 100 °C",
           "condition": "C",
           "data": [
             {
@@ -251,7 +251,7 @@
                   "type": "__expr__",
                   "uid": "__expr__"
                 },
-                "expression": "$B >= 212",
+                "expression": "$B >= 100",
                 "type": "math",
                 "intervalMs": 1000,
                 "maxDataPoints": 1000,
@@ -268,8 +268,8 @@
           "annotations": {
             "__dashboardUid__": "osprey-can3",
             "__panelId__": "6",
-            "summary": "{{ if $values.B }}Oil temperature reached or exceeded 212 °F{{ else }}Oil temperature telemetry unavailable{{ end }}",
-            "description": "{{ if $values.B }}Highest received value over the last 10 seconds: {{ printf \"%.1f\" $values.B.Value }} °F. Threshold: 212 °F. Latest sample must be no older than 2 seconds. Only live USB/radio receiver data is evaluated.{{ else }}No fresh live USB/radio value is available for evaluation. The latest sample must be no older than 2 seconds. Check channel reception and the alert rule health.{{ end }}"
+            "summary": "{{ if $values.B }}Oil temperature reached or exceeded 100 °C{{ else }}Oil temperature telemetry unavailable{{ end }}",
+            "description": "{{ if $values.B }}Highest received value over the last 10 seconds: {{ printf \"%.1f\" $values.B.Value }} °C. Threshold: 100 °C. Latest sample must be no older than 2 seconds. Only live USB/radio receiver data is evaluated.{{ else }}No fresh live USB/radio value is available for evaluation. The latest sample must be no older than 2 seconds. Check channel reception and the alert rule health.{{ end }}"
           },
           "labels": {
             "telemetry": "can3",

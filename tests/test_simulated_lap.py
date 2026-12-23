@@ -83,8 +83,10 @@ class SimulatedLapTests(unittest.TestCase):
         # Independent reference values catch a factor-of-ten error in the
         # payloads, which would otherwise still produce a valid recording.
         self.assertAlmostEqual(self.raw(self.at(0x001, 0), signed=False) / 100, 13.8)
+        self.assertEqual(self.raw(self.at(0x004, 0)), 1205)
+        self.assertEqual(self.raw(self.at(0x006, 0)), 4290)
         self.assertAlmostEqual(self.raw(self.at(0x005, 0)) / 10, 78.0)
-        self.assertAlmostEqual(self.raw(self.at(0x007, 0)) / 10, 195.0)
+        self.assertAlmostEqual(self.raw(self.at(0x007, 0)) / 10, 90.6)
         self.assertAlmostEqual(self.raw(self.at(0x018, 0)) / 100, 24.0)
         self.assertAlmostEqual(self.raw(self.at(0x022, 40)) / 10, 100.0)
         self.assertAlmostEqual(self.raw(self.at(0x024, 0)) / 10, 8.0)
@@ -107,13 +109,13 @@ class SimulatedLapTests(unittest.TestCase):
         self.assertEqual(max(map(self.raw, rpm)), 9_500)
         self.assertGreaterEqual(sum(self.raw(sample) > 9_000 for sample in rpm), 60)
 
-    def test_oil_crosses_212_fahrenheit_and_returns_below_it(self):
+    def test_oil_crosses_100_celsius_and_returns_below_it(self):
         oil = self.channels[0x007]
-        self.assertLess(self.raw(oil[0]) / 10, 212)
-        self.assertGreater(self.raw(self.at(0x007, 78)) / 10, 212)
-        self.assertGreater(self.raw(self.at(0x007, 94)) / 10, 212)
-        self.assertLess(self.raw(oil[-1]) / 10, 212)
-        self.assertAlmostEqual(max(map(self.raw, oil)) / 10, 218)
+        self.assertLess(self.raw(oil[0]) / 10, 100)
+        self.assertGreater(self.raw(self.at(0x007, 78)) / 10, 100)
+        self.assertGreater(self.raw(self.at(0x007, 94)) / 10, 100)
+        self.assertLess(self.raw(oil[-1]) / 10, 100)
+        self.assertAlmostEqual(max(map(self.raw, oil)) / 10, 103.3)
 
     def test_existing_recording_is_never_overwritten(self):
         path = Path(self.directory.name) / 'existing.jsonl'

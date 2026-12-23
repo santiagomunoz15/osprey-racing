@@ -81,10 +81,17 @@ class RunSummaryTests(unittest.TestCase):
         self.assertEqual(brake['calibration'], 'provisional')
         self.assertEqual(brake['data'], 'Recorded')
 
-    def test_unsigned_battery_signed_dynamics_and_fahrenheit_are_independent(self):
+    def test_lot_18_pressure_scales(self):
+        summary = self.query(self.frame(4, 3134) + self.frame(6, 3303))
+        for channel, expected in [('0x004', 31.34), ('0x006', 33.03)]:
+            self.assertAlmostEqual(float(summary[channel]['maximum']), expected)
+            self.assertEqual(summary[channel]['unit'], 'psi')
+            self.assertEqual(summary[channel]['calibration'], 'range-based')
+
+    def test_unsigned_battery_signed_dynamics_and_celsius_are_independent(self):
         summary = self.query(self.frame(1, 65535) + self.frame(18, -100) +
-                             self.frame(18, 50, second=59) + self.frame(7, 1950) +
-                             self.frame(7, 2180, second=30) + self.frame(7, 2050, second=59))
+                             self.frame(18, 50, second=59) + self.frame(7, 900) +
+                             self.frame(7, 1030, second=30) + self.frame(7, 950, second=59))
         battery = summary['0x001']
         self.assertEqual(battery['unit'], 'V')
         self.assertAlmostEqual(float(battery['minimum']), 655.35)
@@ -94,10 +101,10 @@ class RunSummaryTests(unittest.TestCase):
         self.assertAlmostEqual(float(lateral['maximum']), 0.5)
         self.assertAlmostEqual(float(lateral['average']), -0.25)
         oil = summary['0x007']
-        self.assertEqual(oil['unit'], '°F')
-        self.assertAlmostEqual(float(oil['minimum']), 195)
-        self.assertAlmostEqual(float(oil['maximum']), 218)
-        self.assertAlmostEqual(float(oil['average']), 206)
+        self.assertEqual(oil['unit'], '°C')
+        self.assertAlmostEqual(float(oil['minimum']), 90)
+        self.assertAlmostEqual(float(oil['maximum']), 103)
+        self.assertAlmostEqual(float(oil['average']), 96)
 
     def test_missing_channels_are_null_while_recorded_zero_is_a_real_value(self):
         summary = self.query(self.frame(5, 0))

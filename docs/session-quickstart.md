@@ -96,7 +96,7 @@ status to confirm cloud upload after the completed recording is copied.
 
 On **Race Control**, select **USB receiver** and check the high-limit cards for RPM,
 coolant and oil temperature. They turn red at 9,000 counts (assumed RPM), 100°C
-and 212°F respectively. Readings must be no more than two seconds old; stale or
+and 100°C respectively. Readings must be no more than two seconds old; stale or
 missing readings show an amber status. Dashboard refresh is once per second.
 
 **Threshold breaches / last 60 s** retains the highest above-limit reading per
@@ -245,8 +245,8 @@ location. Each trace starts relative to that session's first stored frame, so a
 different warm-up duration can shift events relative to each other.
 
 Current dashboard factors and thresholds also apply to historical raw readings.
-Coolant temperature uses °C and turns red at 100°C; oil uses °F and turns red at
-212°F. RPM turns red at 9,000 under the current assumption that one raw count
+Coolant temperature uses °C and turns red at 100°C; oil uses °C and turns red at
+100°C. RPM turns red at 9,000 under the current assumption that one raw count
 equals one RPM. Recorded-run colors support review; live USB data additionally
 feeds the on-screen alert rules described above. See the
 [channel factors and threshold reference](technical-reference.md#dashboard-behavior)
@@ -262,7 +262,7 @@ python scripts/simulate-lap.py --upload
 
 Open the Run Analysis link printed by the script. The session name contains
 `simulation-lap`; **Origin** is **Simulation**. At 40–46 seconds, RPM holds at
-9,500 to exercise the 9,000 red threshold. Oil temperature exceeds 212°F around
+9,500 to exercise the 9,000 red threshold. Oil temperature exceeds 100°C around
 the latter part of the lap. Acceleration, braking, corners and suspension bumps
 provide other graph patterns to inspect. These are generated examples, not
 calibration data or recommended operating limits. The script backdates the

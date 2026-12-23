@@ -12,7 +12,7 @@ SAMPLE_RATE_HZ = 10
 DEVICE = 'simulated-can3'
 EVENTS = [
     {'start_s': 40, 'end_s': 46, 'description': 'Hold 9,500 RPM above the 9,000 threshold'},
-    {'start_s': 78, 'end_s': 94, 'description': 'Oil temperature held above 212 degrees F'},
+    {'start_s': 78, 'end_s': 94, 'description': 'Oil temperature held above 100 degrees C'},
 ]
 
 SPEED = [(0, 8), (8, 18), (16, 28), (20, 30), (24, 12), (30, 14),
@@ -63,8 +63,8 @@ def lap_values(seconds):
     if 39 <= seconds <= 46:
         throttle = 100
     gear = 1 if speed < 14 else 2 if speed < 22 else 3 if speed < 30 else 4
-    oil_temperature = interpolate([(0, 195), (45, 205), (70, 210), (78, 216),
-                                   (88, 218), (94, 216), (105, 208), (120, 204)], seconds)
+    oil_temperature = interpolate([(0, 90.6), (45, 96.1), (70, 98.9), (78, 102.2),
+                                   (88, 103.3), (94, 102.2), (105, 97.8), (120, 95.6)], seconds)
     common = 1.4 * math.sin(seconds * 8) + 5 * bumps
     front = 24 - longitudinal * 10
     rear = 26 + longitudinal * 8
