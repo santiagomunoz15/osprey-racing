@@ -268,50 +268,88 @@ class SessionController:
         self._begin(work)
 
     def upload_recording(self, recording):
-        """Start services and replay one completed recording in the background."""
-        path = Path(recording).expanduser().resolve()
+        """Keep the single-file entry point for callers outside the desktop queue."""
+        path = Path(recording).expanduser()
         if not path.is_file() or path.suffix.lower() != '.jsonl':
             raise SetupError('Select an available completed .jsonl recording.')
+        self.upload_recordings([path])
+
+    def upload_recordings(self, recordings):
+        """Start services once, then validate and replay each queued file in order."""
+        paths = tuple(dict.fromkeys(Path(p).expanduser() for p in recordings))
+        if not paths:
+            raise SetupError('Choose at least one completed .jsonl recording.')
+        total = len(paths)
 
         def work():
             self.emit('state', 'checking')
-            self.emit('upload_log', f'Selected: {path}')
-            self.emit('status', 'Preparing to upload the recording…')
+            self.emit('upload_log', f'Preparing {total} {"recording" if total == 1 else "recordings"}.')
+            self.emit('status', 'Preparing to upload recordings…')
             docker = self._check_docker()
             self._check_configuration(docker)
+            if not self.cancel.is_set():
+                self._start_services(docker)
             if self.cancel.is_set():
                 self.emit('status', 'Upload cancelled before writing any points.')
                 return
-            self._start_services(docker)
-            if self.cancel.is_set():
-                self.emit('status', 'Upload cancelled before writing any points.')
-                return
-            argv = [sys.executable, '-u', str(self.root / 'scripts/replay-usb.py'), str(path)]
-            with self.lock:
-                if self.cancel.is_set():
-                    self.emit('status', 'Upload cancelled before writing any points.')
-                    return
-                process = subprocess.Popen(argv, cwd=self.root, stdout=subprocess.PIPE,
-                                           stderr=subprocess.STDOUT, text=True, bufsize=1,
-                                           **({'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}))
-                self.process = process
-                self.uploading = True
             self.emit('state', 'uploading')
-            self.emit('status', 'Validating and uploading the recording…')
-            assert process.stdout is not None
-            try:
+            completed = failed = 0
+            for index, path in enumerate(paths, 1):
+                if self.cancel.is_set():
+                    break
+                self.emit('upload_file', (str(path), 'Uploading'))
+                self.emit('upload_log', f'[{index}/{total}] {path}')
+                self.emit('status', f'Uploading {index} of {total} · {path.name}')
+                try:
+                    code = self._replay(path)
+                except (OSError, SetupError) as error:
+                    self.emit('upload_log', f'ERROR  {error}')
+                    code = 1
+                if code == 0:
+                    completed += 1
+                    result = 'Complete'
+                elif self.cancel.is_set():
+                    result = 'Cancelled'
+                else:
+                    failed += 1
+                    result = 'Failed'
+                self.emit('upload_file', (str(path), result))
+                self.emit('upload_log', f'{result}  {path.name}')
+
+            counts = f'{completed} of {total} uploaded'
+            if self.cancel.is_set() and completed < total:
+                message = f'Upload cancelled. {counts}. Retry to finish the remaining files.'
+            elif failed:
+                message = f'Upload failed for {failed} {"file" if failed == 1 else "files"}. {counts}. Check the upload log.'
+            else:
+                message = f'Upload complete. {counts}. Open Recorded runs to review the data.'
+            self.emit('upload_log', message)
+            self.emit('error' if failed else 'status', message)
+        self._begin(work)
+
+    def _replay(self, path):
+        if path.suffix.lower() != '.jsonl' or not path.is_file():
+            raise SetupError('Select an available completed .jsonl recording.')
+        argv = [sys.executable, '-u', str(self.root / 'scripts/replay-usb.py'), str(path.resolve())]
+        # Check cancellation and publish the child under the same lock used by stop().
+        with self.lock:
+            if self.cancel.is_set():
+                return None
+            process = subprocess.Popen(argv, cwd=self.root, stdout=subprocess.PIPE,
+                                       stderr=subprocess.STDOUT, text=True, errors='replace', bufsize=1,
+                                       **({'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}))
+            self.process = process
+            self.uploading = True
+        try:
+            with process.stdout:
                 for line in process.stdout:
                     self.emit('upload_log', line.rstrip())
-                code = process.wait()
-            finally:
-                process.stdout.close()
-            if self.cancel.is_set():
-                self.emit('status', 'Upload cancelled. Some points may have been written; retry the same file to complete it.')
-            elif code:
-                raise SetupError('Upload failed. Check the upload log; the original file is retained and can be retried.')
-            else:
-                self.emit('status', 'Upload complete. Open Recorded runs to review the data.')
-        self._begin(work)
+        finally:
+            code = process.wait()
+            with self.lock:
+                self.process = None
+                self.uploading = False
+        return code
 
     def start(self, port, baud, location, driver):
         session_name(location, driver)  # Validate before starting any services.

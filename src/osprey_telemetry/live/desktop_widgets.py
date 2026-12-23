@@ -183,10 +183,10 @@ class Theme:
         frame.pack(fill='both', expand=True)
         table = ttk.Treeview(frame, columns=[key for key, _, _ in columns], show='headings', height=1)
         for key, title, width in columns:
-            anchor = 'w' if key in ('id', 'channel', 'state') else 'e'
+            anchor = 'w' if key in ('id', 'channel', 'state', 'file', 'folder') else 'e'
             table.heading(key, text=title.upper(), anchor=anchor)
             table.column(key, width=self.px(width), anchor=anchor, minwidth=self.px(45),
-                         stretch=key == 'channel')
+                         stretch=key in ('channel', 'file'))
         scrollbar = ttk.Scrollbar(frame, command=table.yview)
         table.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side='right', fill='y')

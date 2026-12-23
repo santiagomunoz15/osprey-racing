@@ -41,7 +41,6 @@ class TelemetryApp:
         self.devices = {}
         self.health = {}
         self.health_at = 0
-        self.selected_recording = None
         self.quality_path = self.pending_quality = self.summary = None
         self.review_busy = False
 
@@ -58,7 +57,7 @@ class TelemetryApp:
         self.strips = []
         self._setup_tab(self._page('Telemetry Setup'))
         self._health_tab(self._page('Channel health'))
-        self._upload_tab(self._page('Upload recording'))
+        self._upload_tab(self._page('Upload runs'))
         self._quality_tab(self._page('Connection quality'))
         self._dashboards()
 
@@ -251,21 +250,37 @@ class TelemetryApp:
         ui = self.ui
         controls = ui.panel(page)
         controls.pack(fill='x', pady=(0, ui.gap))
-        ui.pixel(controls, 'Upload a recording', BLUE, 'title').pack(anchor='w')
-        ui.label(controls, 'Import a completed JSONL file from Drive or this computer. '
-                 'InfluxDB keeps the original session and timestamps.', color=MUTED, wraplength=ui.px(790)).pack(
+        heading = tk.Frame(controls, bg=PANEL)
+        heading.pack(fill='x')
+        ui.pixel(heading, 'Upload runs', BLUE, 'title').pack(side='left')
+        self.upload_progress = tk.StringVar(self.window)
+        ui.label(heading, self.upload_progress, color=CYAN, font=ui.bold).pack(side='right')
+        ui.label(controls, 'Select one or more completed JSONL files from Drive or this computer. '
+                 'Each run keeps its session and timestamps.', color=MUTED, wraplength=ui.px(790)).pack(
                      anchor='w', pady=(ui.px(5), ui.gap))
-        self.upload_path = tk.StringVar(self.window, 'No recording selected')
-        self.choose_upload = ui.button(controls, 'Choose recording…', self.choose_recording)
+        self.choose_upload = ui.button(controls, 'Add files…', self.add_recordings)
         self.choose_upload.pack(side='left')
-        self.upload = ui.button(controls, 'Upload to InfluxDB',
-                                lambda: self.run(self.controller.upload_recording, self.selected_recording),
-                                'Primary.TButton')
+        self.remove_upload = ui.button(controls, 'Remove selected', self.remove_recordings)
+        self.remove_upload.pack(side='left', padx=ui.gap)
+        self.clear_upload = ui.button(controls, 'Clear queue', lambda: self.remove_recordings(clear=True))
+        self.clear_upload.pack(side='left')
+        self.upload = ui.button(controls, 'Upload to InfluxDB', self.start_upload, 'Primary.TButton')
         self.upload.pack(side='right')
-        ttk.Entry(controls, textvariable=self.upload_path, state='readonly', font=ui.body,
-                  width=1).pack(side='left', fill='x', expand=True, padx=ui.gap)
-        self.upload_log = Log(page, ui, 'Upload log', 'Validation and upload results will appear here.')
-        self.upload_log.pack(fill='both', expand=True)
+        body = tk.Frame(page, bg=BG)
+        body.pack(fill='both', expand=True)
+        body.columnconfigure(0, weight=1)
+        body.rowconfigure(0, weight=3)
+        body.rowconfigure(1, weight=2)
+        queue_frame = tk.Frame(body, bg=BG)
+        queue_frame.grid(row=0, column=0, sticky='nsew', pady=(0, ui.gap))
+        self.upload_table = ui.table(queue_frame, [('file', 'Recording', 430), ('folder', 'Folder', 205),
+                                                   ('state', 'Status', 145)])
+        for tag, color in [('Queued', MUTED), ('Uploading', BLUE), ('Complete', CYAN),
+                           ('Failed', RED), ('Cancelled', AMBER)]:
+            self.upload_table.tag_configure(tag, foreground=color)
+        self.upload_table.bind('<<TreeviewSelect>>', self.upload_selection)
+        self.upload_log = Log(body, ui, 'Upload log', 'Validation and upload results will appear here.')
+        self.upload_log.grid(row=1, column=0, sticky='nsew')
 
     def _quality_tab(self, page):
         ui = self.ui
@@ -278,7 +293,7 @@ class TelemetryApp:
         self.save_report.pack(side='right')
         self.copy_summary = ui.button(bar, 'Copy summary', self.copy_quality)
         self.copy_summary.pack(side='right', padx=ui.px(10))
-        self.choose_quality = ui.button(bar, 'Choose recording…', lambda: self.choose_recording(True))
+        self.choose_quality = ui.button(bar, 'Choose recording…', self.choose_recording)
         self.choose_quality.pack(side='right')
         self.quality_status = tk.StringVar(self.window, 'Stop a session or choose a completed JSONL recording to review reception.')
         ui.label(controls, self.quality_status, color=MUTED, wraplength=ui.px(790)).pack(anchor='w')
@@ -403,7 +418,7 @@ class TelemetryApp:
         for widget in (*self.entries, *self.system_buttons, self.check, self.choose_upload):
             widget.configure(state='normal' if idle else 'disabled')
         self.ports.configure(state='readonly' if idle else 'disabled')
-        self.upload.configure(state='normal' if idle and self.selected_recording else 'disabled')
+        self.upload_controls()
         for button in self.dashboards:
             button.configure(state='normal' if idle or recording else 'disabled')
         self.review_controls()
@@ -501,17 +516,60 @@ class TelemetryApp:
         if pending and int(pending[1]):
             self.log.append(f'WARNING  {pending[1]} buffered points may need replay from the local recording.')
 
-    def choose_recording(self, review=False):
+    def add_recordings(self):
+        files = filedialog.askopenfilenames(parent=self.window, title='Choose completed recordings',
+                                            filetypes=[('Telemetry recordings', '*.jsonl')])
+        if not files:
+            return
+        existing = {Path(name) for name in self.upload_table.get_children()}
+        for name in files:
+            path = Path(name)
+            if path not in existing:
+                existing.add(path)
+                self.upload_table.insert('', 'end', iid=str(path), tags=('Queued',),
+                                         values=(path.name, path.parent.name, 'Queued'))
+        self.upload_controls()
+
+    def remove_recordings(self, clear=False):
+        table = self.upload_table
+        table.delete(*(table.get_children() if clear else table.selection()))
+        self.upload_controls()
+
+    def upload_selection(self, event=None):
+        selected = self.upload_table.selection()
+        self.remove_upload.configure(state='normal' if self.phase == 'idle' and selected else 'disabled')
+        self.upload_log.path.set(selected[0] if len(selected) == 1 else '')
+
+    def upload_controls(self):
+        files = self.upload_table.get_children()
+        states = [self.upload_table.set(path, 'state') for path in files]
+        complete = states.count('Complete')
+        failed = states.count('Failed')
+        summary = f'{complete} / {len(files)} complete' if files else 'No files queued'
+        if failed:
+            summary += f'   ·   {failed} failed'
+        self.upload_progress.set(summary)
+        idle = self.phase == 'idle'
+        self.clear_upload.configure(state='normal' if idle and files else 'disabled')
+        self.upload.configure(state='normal' if idle and complete < len(files) else 'disabled')
+        label = 'Retry unfinished' if failed or 'Cancelled' in states else 'Upload to InfluxDB'
+        self.ui.button_face(self.upload, label, 'Primary.TButton')
+        self.upload_selection()
+
+    def start_upload(self):
+        table = self.upload_table
+        pending = tuple(path for path in table.get_children() if table.set(path, 'state') != 'Complete')
+        if self.run(self.controller.upload_recordings, pending):
+            for path in pending:
+                table.set(path, 'state', 'Queued')
+                table.item(path, tags=('Queued',))
+            self.upload_controls()
+
+    def choose_recording(self):
         path = filedialog.askopenfilename(parent=self.window, title='Choose a completed recording',
                     filetypes=[('Telemetry recordings', '*.jsonl'), ('All files', '*')])
-        if not path:
-            return
-        if review:
+        if path:
             self.analyze_quality(path)
-        else:
-            self.selected_recording = path
-            self.upload_path.set(path)
-            self.upload.configure(state='normal')
 
     def review_controls(self):
         available = self.phase == 'idle' and not self.review_busy
@@ -601,6 +659,13 @@ class TelemetryApp:
             self.append_log(value)
         elif kind == 'upload_log':
             self.upload_log.append(value)
+        elif kind == 'upload_file':
+            path, state = value
+            self.upload_table.set(path, 'state', state)
+            self.upload_table.item(path, tags=(state,))
+            if state == 'Uploading':
+                self.upload_table.see(path)
+            self.upload_controls()
         elif kind == 'recording_closed':
             if not self.closing:
                 self.analyze_quality(value)

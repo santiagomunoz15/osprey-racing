@@ -21,7 +21,7 @@ per channel per second.
 | --- | --- |
 | **Telemetry Setup** | Name a session, check the USB receiver and Docker, start services and watch the receiver log. |
 | **Channel health** | Filter all 27 channels by name, CAN ID or status and inspect rates, ages and raw readings. |
-| **Upload recording** | Import a completed JSONL from Drive or local storage into InfluxDB for review. |
+| **Upload runs** | Queue completed JSONL files from Drive or local storage, upload them together and retry unfinished runs. |
 | **Connection quality** | Review receive gaps and rates, copy a text summary or save a standalone HTML report. |
 
 - [First-time setup](docs/setup.md): install dependencies, configure credentials and Drive, and prepare the ESP32.

@@ -118,20 +118,62 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(table.set('34', 'count'), '17')
         self.assertEqual(table.set('34', 'state'), 'Stopped')
 
-    def test_upload_selection_and_cancel(self):
+    def test_upload_queue_add_remove_cancel_and_retry(self):
         app = self.app
-        with patch('tkinter.filedialog.askopenfilename', return_value='drive run.jsonl'):
-            app.choose_upload.invoke()
-        with patch.object(app.controller, 'upload_recording') as upload:
-            app.upload.invoke()
-            upload.assert_called_once_with('drive run.jsonl')
-        app.handle_event('state', 'uploading')
+        table = app.upload_table
+        a, b, c = (str(Path(folder) / 'test run.jsonl') for folder in ('drive', 'local', 'other'))
         self.assertTrue(app.upload.instate(['disabled']))
+        with patch('tkinter.filedialog.askopenfilenames', side_effect=[(a, b), (), (a, c)]):
+            app.choose_upload.invoke()
+            app.choose_upload.invoke()
+            app.choose_upload.invoke()
+        self.assertEqual(table.get_children(), (a, b, c))
+        table.selection_set(c)
+        self.window.update()
+        self.assertEqual(app.upload_log.path.get(), c)
+        app.remove_upload.invoke()
+        self.assertEqual(table.get_children(), (a, b))
+        with patch.object(app.controller, 'upload_recordings') as upload:
+            app.upload.invoke()
+            upload.assert_called_once_with((a, b))
+        app.handle_event('state', 'uploading')
+        for widget in (app.upload, app.choose_upload, app.remove_upload, app.clear_upload):
+            self.assertTrue(widget.instate(['disabled']))
         self.assertEqual(app.action['text'], 'Cancel')
+        app.handle_event('upload_file', (a, 'Uploading'))
+        app.handle_event('upload_file', (a, 'Complete'))
+        app.handle_event('upload_file', (b, 'Failed'))
+        self.assertIn('1 / 2 complete', app.upload_progress.get())
+        self.assertIn('1 failed', app.upload_progress.get())
         app.handle_event('upload_log', 'Validated 3 measurements.')
         self.assertIn('Validated', app.upload_log.output.get('1.0', 'end'))
         app.handle_event('state', 'idle')
-        self.assertTrue(app.upload.instate(['!disabled']))
+        self.assertEqual(app.upload['text'], 'Retry unfinished')
+        with patch.object(app.controller, 'upload_recordings') as retry:
+            app.upload.invoke()
+            retry.assert_called_once_with((b,))
+        self.assertEqual(table.set(a, 'state'), 'Complete')
+        self.assertEqual(table.set(b, 'state'), 'Queued')
+        app.handle_event('upload_file', (b, 'Complete'))
+        app.handle_event('state', 'idle')
+        self.assertTrue(app.upload.instate(['disabled']))
+        app.clear_upload.invoke()
+        self.assertEqual(table.get_children(), ())
+
+    def test_single_upload_and_quality_use_separate_pickers(self):
+        app = self.app
+        with patch('tkinter.filedialog.askopenfilenames', return_value=('drive run.jsonl',)), \
+             patch('tkinter.filedialog.askopenfilename', return_value='check.jsonl'), \
+             patch.object(app, 'analyze_quality') as analyze, \
+             patch.object(app.controller, 'upload_recordings') as upload:
+            app.choose_upload.invoke()
+            app.choose_quality.invoke()
+            analyze.assert_called_once_with('check.jsonl')
+            app.upload.invoke()
+            upload.assert_called_once_with(('drive run.jsonl',))
+        app.handle_event('upload_file', ('drive run.jsonl', 'Cancelled'))
+        app.handle_event('state', 'idle')
+        self.assertEqual(app.upload['text'], 'Retry unfinished')
 
     def test_closed_recording_summary_html_and_corrupt_file(self):
         app = self.app

@@ -97,6 +97,59 @@ class LauncherTests(unittest.TestCase):
         controller.process.terminate.assert_called_once()
         self.assertTrue(controller.cancel.is_set())
 
+    def test_batch_starts_services_once_skips_duplicates_and_continues_after_errors(self):
+        controller = launcher.SessionController(ROOT)
+        with tempfile.TemporaryDirectory() as folder:
+            paths = [Path(folder) / name for name in ('a.jsonl', 'bad.jsonl', 'missing.jsonl', 'last run.jsonl')]
+            for path in (paths[0], paths[1], paths[3]):
+                path.write_text('original')
+            processes = [SimpleNamespace(stdout=io.StringIO('Replayed\n'), wait=lambda: 0),
+                         SimpleNamespace(stdout=io.StringIO('Corrupt\n'), wait=lambda: 2),
+                         SimpleNamespace(stdout=io.StringIO('Replayed\n'), wait=lambda: 0)]
+            with patch.object(controller, '_check_docker', return_value='docker'), \
+                 patch.object(controller, '_check_configuration') as config, \
+                 patch.object(controller, '_start_services') as start, \
+                 patch.object(launcher.subprocess, 'Popen', side_effect=processes) as spawn:
+                controller.upload_recordings([paths[0], *paths])
+                controller.worker.join(3)
+                self.assertFalse(controller.active)
+                config.assert_called_once_with('docker')
+                start.assert_called_once_with('docker')
+                self.assertEqual([call.args[0][-1] for call in spawn.call_args_list],
+                                 [str(paths[i].resolve()) for i in (0, 1, 3)])
+            events = list(controller.events.queue)
+            outcomes = [value for kind, value in events if kind == 'upload_file' and value[1] != 'Uploading']
+            self.assertEqual(outcomes, list(zip(map(str, paths), ('Complete', 'Failed', 'Failed', 'Complete'))))
+            self.assertTrue(any(kind == 'error' and '2 of 4 uploaded' in value for kind, value in events))
+            self.assertEqual(paths[1].read_text(), 'original')
+
+    def test_cancel_mid_batch_prevents_next_replay(self):
+        controller = launcher.SessionController(ROOT)
+        started = threading.Event()
+        finish = threading.Event()
+        def wait():
+            started.set()
+            finish.wait(3)
+            return 1
+
+        process = SimpleNamespace(stdout=io.StringIO(), wait=wait, poll=lambda: None, terminate=finish.set)
+        with tempfile.TemporaryDirectory() as folder:
+            paths = [Path(folder) / name for name in ('one.jsonl', 'two.jsonl')]
+            for path in paths:
+                path.touch()
+            with patch.object(controller, '_check_docker'), patch.object(controller, '_check_configuration'), \
+                 patch.object(controller, '_start_services'), patch.object(launcher.subprocess, 'Popen', return_value=process) as spawn:
+                controller.upload_recordings(paths)
+                self.assertTrue(started.wait(3))
+                controller.stop()
+                controller.worker.join(3)
+                self.assertFalse(controller.active)
+                spawn.assert_called_once()
+            events = list(controller.events.queue)
+            self.assertIn(('upload_file', (str(paths[0]), 'Cancelled')), events)
+            self.assertNotIn(('upload_file', (str(paths[1]), 'Uploading')), events)
+            self.assertEqual(events[-1], ('state', 'idle'))
+
     def test_viewing_starts_both_services_without_receiver_or_port(self):
         controller = launcher.SessionController(ROOT)
         response = unittest.mock.MagicMock()

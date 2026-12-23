@@ -273,15 +273,27 @@ The current demo's coolant peaks at 94°C, so it stays below the new 100°C thre
 The script retains a replay-compatible JSONL in `data/recordings/` and does not
 copy simulations to Drive. Omit `--upload` to generate only the local file.
 
-## 5. Review a teammate's recording
+## 5. Upload one or more runs
 
-On your own computer, complete setup and start Docker Desktop. Download the
-completed `.jsonl` from **Telemetry Runs**, or make it available through Drive
-for desktop. In the launcher, open **Upload recording**, choose the file, and
-click **Upload to InfluxDB**. The launcher starts the services and shows validation
-and upload results in the upload log. Once complete, open **Recorded runs**.
-If an upload fails or is cancelled, retry the same file; some points may already
-have been written, and the original file remains unchanged.
+Complete setup and start Docker Desktop. Download completed `.jsonl` recordings
+from **Telemetry Runs** or make them available through Drive for desktop.
+
+1. Open **Upload runs** and click **Add files…**. Select several files with Ctrl
+   on Windows, Command on macOS, or Shift for a range. Use **Add files…** again
+   to include another folder. The queue ignores duplicate paths.
+2. Select a row to see its path. **Remove selected** and **Clear queue** only
+   change the list. Your original files stay on disk.
+3. Click **Upload to InfluxDB**. The launcher starts services once and processes
+   the queue in order. Each file is validated before its upload. A failed file
+   stays in the list while the remaining runs continue.
+4. Open **Recorded runs** to review the imported sessions in Grafana.
+
+**Cancel** stops the active upload and leaves later files queued. Check the
+upload log, fix any failed files, then click **Retry unfinished**. Completed
+rows are skipped. Some points may already have been written for interrupted
+files. Replaying the same recording preserves its original timestamps.
+
+![Upload runs showing four completed recordings and the upload log](upload-runs.png)
 
 Alternatively, use the command line:
 
