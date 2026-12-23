@@ -1,5 +1,6 @@
 """Native CAN3 session controls, receiver monitoring and post-run review."""
 import json
+import math
 import os
 from pathlib import Path
 import queue
@@ -19,8 +20,9 @@ except ImportError:
 from .can3 import CHANNELS
 from .channel_health import ChannelHealth
 from .connection_quality import GAP_SECONDS, format_connection, summarize_connection
-from .desktop_widgets import AMBER, BG, BLUE, GREEN, LINE, MUTED, PANEL, RED, TEXT, Log, Theme, brand
+from .desktop_widgets import AMBER, BG, BLUE, CYAN, LINE, MUTED, PANEL, RED, TEXT, Log, Theme, brand
 from .launcher import SessionController, SetupError, session_name
+from .pixel import status_icon
 from .run_report import build_report
 
 BAUD = 115200
@@ -45,8 +47,8 @@ class TelemetryApp:
 
         window.title('Osprey Racing · Telemetry')
         self.ui = Theme(window)
-        self.logo = brand(window, project / 'data/images/logo.png', self.ui.px(210))
-        self._header()
+        self.logo = brand(window, project / 'data/images/logo.png', self.ui.px(205))
+        self._header(project / 'data/images')
         self._footer()
         self.tabs = ttk.Notebook(window)
         self.tabs.pack(fill='both', expand=True)
@@ -66,49 +68,78 @@ class TelemetryApp:
         self.tick()
         self.window.after(100, self.poll)
 
-    def _header(self):
+    def _header(self, artwork):
         ui = self.ui
-        bar = tk.Frame(self.window, bg=PANEL, padx=ui.edge, pady=ui.px(14))
+        bar = tk.Frame(self.window, bg=BG, height=ui.px(112))
         bar.pack(fill='x')
+        try:
+            # Nearest-neighbor steps of half a pixel keep the horizon in view at 125% DPI.
+            scene = tk.PhotoImage(master=self.window, file=artwork / 'circuit.png')
+            zoom = ui.px(4)
+            self.circuit = scene.zoom(zoom).subsample(2) if zoom % 2 else scene.zoom(zoom // 2)
+            ui.label(bar, '', image=self.circuit).place(relx=0.5, x=-ui.px(55), rely=1, anchor='s')
+            # The sky may be cropped at fractional DPI. Fit the D14 in the
+            # visible area above the curb, sampling directly at display size.
+            sprite = tk.PhotoImage(master=self.window, file=artwork / 'd14.png')
+            available = min(self.circuit.height(), ui.px(112)) - ui.px(12)
+            car = sprite.subsample(math.ceil(sprite.height() / available))
+            x = (self.circuit.width() - car.width()) // 2
+            y = self.circuit.height() - ui.px(12) - car.height()
+            self.window.tk.call(self.circuit, 'copy', car, '-to', x, y)
+        except tk.TclError:
+            pass
         if self.logo:
-            ui.label(bar, '', image=self.logo).pack(side='left')
+            ui.label(bar, '', image=self.logo).place(x=ui.edge, y=ui.px(12))
         else:
-            ui.label(bar, 'Osprey Racing', font=ui.title).pack(side='left')
-        tk.Frame(bar, bg=LINE, width=1, height=ui.px(32)).pack(side='left', padx=ui.pad)
-        ui.label(bar, 'CAN3', font=ui.title, color=BLUE).pack(side='left')
-        ui.label(bar, ' Telemetry', font=ui.title).pack(side='left')
-        self.action = ttk.Button(bar, width=16, command=self.session_action)
-        self.action.pack(side='right', padx=(ui.edge, 0))
+            ui.pixel(bar, 'Osprey Racing', TEXT, 'title').place(x=ui.edge, y=ui.px(22))
+        title = tk.Frame(bar, bg=BG, padx=ui.px(5), pady=ui.px(4))
+        title.place(x=ui.edge - ui.px(5), y=ui.px(62))
+        ui.pixel(title, 'CAN3', BLUE, 'title').pack(side='left')
+        ui.pixel(title, 'Telemetry', TEXT, 'title').pack(side='left', padx=(ui.px(10), 0))
+
+        self.action = ttk.Button(bar, command=self.session_action)
+        self.action.place(relx=1, x=-ui.edge, y=ui.px(49), width=ui.px(204), height=ui.px(50), anchor='e')
+        clock = tk.Frame(bar, bg=BG, padx=ui.px(10), pady=ui.px(7),
+                         highlightbackground=LINE, highlightthickness=2)
+        clock.place(relx=1, x=-ui.edge - ui.px(220), y=ui.px(49), anchor='e')
+        self.state_label = ui.label(clock, '')
+        self.state_label.pack(pady=(0, ui.px(9)))
         self.elapsed = tk.StringVar(self.window, '00:00:00')
-        ui.label(bar, self.elapsed, font=ui.timer).pack(side='right', padx=(ui.gap, 0))
-        self.state_label = ui.label(bar, '', font=ui.caption)
-        self.state_label.pack(side='right')
+        ui.readout(clock, self.elapsed).pack()
 
     def _footer(self):
         ui = self.ui
-        bar = tk.Frame(self.window, bg=PANEL, padx=ui.edge, pady=ui.px(11))
+        bar = tk.Frame(self.window, bg=PANEL, padx=ui.edge, pady=ui.px(9))
         bar.pack(side='bottom', fill='x')
-        ui.label(bar, f'USB   /   {BAUD} baud', font=ui.mono, color=MUTED).pack(side='right')
+        ui.label(bar, f'USB   /   {BAUD} baud', color=MUTED).pack(side='right')
+        ui.pixel(bar, '>', BLUE).pack(side='left', padx=(0, ui.px(9)))
         self.status = ui.label(bar, 'Close Arduino Serial Monitor before starting a session.', color=MUTED)
         self.status.pack(side='left', fill='x', expand=True, padx=(0, ui.gap))
         self.status.bind('<Configure>', lambda event: self.status.configure(wraplength=event.width))
 
     def _page(self, title):
         ui = self.ui
-        page = tk.Frame(self.tabs, bg=BG, padx=ui.edge, pady=ui.pad)
-        self.tabs.add(page, text=title)
+        page = tk.Frame(self.tabs, bg=BG, padx=ui.edge, pady=ui.gap)
+        self.tabs.add(page, text=title, image=(ui.image(title, MUTED), 'selected',
+                                             ui.image(title), 'active', ui.image(title, CYAN)))
         return page
 
     def _dashboards(self):
         # Keep both links in the free space to the right of the notebook tabs.
         links = tk.Frame(self.window, bg=BG)
-        links.place(in_=self.tabs, relx=1, x=-self.ui.px(14), y=self.ui.px(6), anchor='ne')
+        links.place(in_=self.tabs, relx=1, x=-self.ui.edge, y=self.ui.px(10), anchor='ne')
         self.dashboards = []
         for key, title in [('live', 'Live dashboard'), ('recorded', 'Recorded runs')]:
-            button = ttk.Button(links, text=title + '  ↗', style='Link.TButton',
-                                command=lambda dashboard=key: self.open_dashboard(dashboard))
-            button.pack(side='left')
+            button = self.ui.button(links, title + ' ↗', lambda item=key: self.open_dashboard(item), 'Link.TButton')
+            button.pack(side='left', padx=(self.ui.px(6), 0))
             self.dashboards.append(button)
+
+        def fit_links(event):
+            short = event.width < self.ui.px(1020)
+            label = 'Live ↗' if short else 'Live dashboard ↗'
+            if self.dashboards[0]['text'] != label:
+                self.ui.button_face(self.dashboards[0], label, 'Link.TButton')
+        self.tabs.bind('<Configure>', fit_links)
 
     def _metrics(self, page):
         ui = self.ui
@@ -118,13 +149,14 @@ class TelemetryApp:
             box = tk.Frame(bar, bg=PANEL)
             box.grid(row=0, column=col, sticky='ew', padx=(ui.pad if col else 0, ui.pad))
             bar.columnconfigure(col, weight=1, uniform='counter')
-            ui.label(box, key.upper(), color=MUTED, font=ui.caption).pack(anchor='w')
-            ui.label(box, self.counts[key], font=ui.metric, color=(BLUE, GREEN, AMBER, RED)[col]).pack(anchor='w')
-            tk.Frame(bar, bg=LINE, width=1).grid(row=0, column=col, sticky='nse')
+            ui.pixel(box, ('↓ ', '▣ ', '! ', '× ')[col] + key, MUTED).pack(anchor='w', pady=(0, ui.px(10)))
+            ui.readout(box, self.counts[key], (BLUE, CYAN, TEXT, TEXT)[col],
+                       warning=(None, None, AMBER, RED)[col]).pack(anchor='w')
+            tk.Frame(bar, bg=LINE, width=2).grid(row=0, column=col, sticky='nse')
         box = tk.Frame(bar, bg=PANEL)
         box.grid(row=0, column=4, padx=(ui.pad, 0), sticky='ew')
-        ui.label(box, 'LIVE CHANNELS', color=MUTED, font=ui.caption).pack(anchor='w')
-        ui.label(box, self.receiving, font=ui.metric).pack(side='left')
+        ui.pixel(box, 'Live channels', MUTED).pack(anchor='w', pady=(0, ui.px(10)))
+        ui.readout(box, self.receiving).pack(side='left')
         strip = tk.Canvas(box, bg=PANEL, width=ui.px(len(CHANNELS) * 5), height=ui.px(19),
                           highlightthickness=0)
         strip.pack(side='left', padx=(ui.gap, 0))
@@ -143,48 +175,55 @@ class TelemetryApp:
         fields = ui.panel(row)
         fields.grid(row=0, column=0, sticky='nsew', padx=(0, ui.gap))
         fields.columnconfigure((0, 1), weight=1, uniform='fields')
-        ui.label(fields, 'Session details', font=ui.title).grid(row=0, column=0, columnspan=2, sticky='w')
+        ui.pixel(fields, 'Session details', BLUE, 'title').grid(row=0, column=0, columnspan=2, sticky='w')
         self.location = tk.StringVar(self.window, 'shop')
         self.driver = tk.StringVar(self.window, 'no-driver')
         self.entries = []
         for col, (title, value) in enumerate([('Location', self.location), ('Driver', self.driver)]):
             margin = (ui.px(7), 0) if col else (0, ui.px(7))
-            ui.label(fields, title, color=MUTED).grid(row=1, column=col, sticky='w', padx=margin,
-                                                     pady=(ui.px(10), ui.px(4)))
+            ui.pixel(fields, title, MUTED).grid(row=1, column=col, sticky='w', padx=margin,
+                                                pady=(ui.px(15), ui.px(8)))
             entry = ttk.Entry(fields, textvariable=value, width=1, font=ui.body)
             entry.grid(row=2, column=col, sticky='ew', padx=margin)
             value.trace_add('write', self.preview_name)
             self.entries.append(entry)
-        ui.label(fields, 'Receiver serial port', color=MUTED).grid(
-            row=3, column=0, columnspan=2, sticky='w', pady=(ui.px(10), ui.px(4)))
+        ui.pixel(fields, 'Receiver serial port', MUTED).grid(
+            row=3, column=0, columnspan=2, sticky='w', pady=(ui.px(15), ui.px(8)))
         self.ports = ttk.Combobox(fields, state='readonly', width=1, font=ui.body)
         self.ports.grid(row=4, column=0, columnspan=2, sticky='ew')
         self.ports.bind('<<ComboboxSelected>>', lambda _: self.indicate('port', 'Unchecked'))
-        ui.label(fields, 'Session name · Eastern time', color=MUTED).grid(
-            row=5, column=0, columnspan=2, sticky='w', pady=(ui.px(12), ui.px(5)))
+        ui.pixel(fields, 'Session name / Eastern time', MUTED).grid(
+            row=5, column=0, columnspan=2, sticky='w', pady=(ui.px(15), ui.px(8)))
         self.preview = tk.StringVar(self.window)
-        ui.label(fields, self.preview, font=ui.mono, width=1).grid(row=6, column=0, columnspan=2, sticky='ew')
+        ui.label(fields, self.preview, width=1).grid(row=6, column=0, columnspan=2, sticky='ew')
 
         systems = ui.panel(row)
         systems.grid(row=0, column=1, sticky='nsew')
         systems.columnconfigure(1, weight=1)
-        ui.label(systems, 'System status', font=ui.title).grid(row=0, column=0, columnspan=2, sticky='w')
-        self.check = ttk.Button(systems, text='Check setup', width=13, command=self.check_setup)
-        self.check.grid(row=0, column=2, sticky='e')
+        ui.pixel(systems, 'System status', BLUE, 'title').grid(row=0, column=0, columnspan=2, sticky='w')
+        self.check = ui.button(systems, 'Check setup', self.check_setup)
+        self.check.grid(row=0, column=2, sticky='ew')
+        fields.rowconfigure(0, minsize=self.check.winfo_reqheight())
         self.indicators = {}
         self.system_buttons = []
         for i, (key, title, action, callback) in enumerate([
                 ('port', 'USB receiver', 'Refresh ports', self.refresh_ports),
                 ('docker', 'Docker engine', 'Open Docker', self.launch_docker),
                 ('services', 'Grafana + InfluxDB', 'Start services', self.open_services)], 1):
-            systems.rowconfigure(i, weight=1)
-            tk.Frame(systems, bg=LINE, height=1).grid(row=i, column=0, columnspan=3, sticky='new',
+            systems.rowconfigure(i, weight=1, minsize=ui.px(54))
+            tk.Frame(systems, bg=LINE, height=2).grid(row=i, column=0, columnspan=3, sticky='new',
                                                       pady=(ui.px(6) if i == 1 else 0, 0))
-            ui.label(systems, title).grid(row=i, column=0, sticky='w')
-            self.indicators[key] = ui.label(systems, '●  Unchecked', color=MUTED)
-            self.indicators[key].grid(row=i, column=1, padx=ui.px(8))
-            button = ttk.Button(systems, text=action, width=13, command=callback)
-            button.grid(row=i, column=2, sticky='e')
+            icon = status_icon(self.window, key, ui.px(2))
+            badge = ui.label(systems, '', image=icon)
+            badge.image = icon
+            badge.grid(row=i, column=0, padx=(0, ui.px(14)), pady=(ui.px(5), 0))
+            description = tk.Frame(systems, bg=PANEL)
+            description.grid(row=i, column=1, sticky='w', pady=(ui.px(5), 0))
+            ui.label(description, title).pack(anchor='w')
+            self.indicators[key] = ui.label(description, '■ Unchecked', color=MUTED)
+            self.indicators[key].pack(anchor='w', pady=(ui.px(4), 0))
+            button = ui.button(systems, action, callback)
+            button.grid(row=i, column=2, sticky='ew', pady=(ui.px(5), 0))
             self.system_buttons.append(button)
         self.log = Log(page, ui, 'Receiver log', 'Receiver messages will appear here when capture starts.')
         self.log.pack(fill='both', expand=True)
@@ -195,11 +234,11 @@ class TelemetryApp:
         bar = tk.Frame(page, bg=BG)
         bar.pack(fill='x', pady=(0, ui.px(10)))
         self.channel_summary = tk.StringVar(self.window)
-        ui.label(bar, self.channel_summary, font=ui.title).pack(side='left')
+        ui.label(bar, self.channel_summary, font=ui.bold, color=CYAN).pack(side='left')
         self.filter = tk.StringVar(self.window)
         search = ttk.Entry(bar, textvariable=self.filter, font=ui.body, width=18)
         search.pack(side='right')
-        ui.label(bar, 'Filter channels', color=MUTED).pack(side='right', padx=ui.px(10))
+        ui.pixel(bar, 'Filter channels', MUTED).pack(side='right', padx=ui.px(10))
         self.filter.trace_add('write', self.render_health)
         ui.label(page, f'Rates average {ChannelHealth.window:g} s   ·   Stale after {ChannelHealth.stale_after:g} s'
                  '   ·   Raw values show unsigned / signed counts before scaling', color=MUTED).pack(
@@ -212,17 +251,18 @@ class TelemetryApp:
         ui = self.ui
         controls = ui.panel(page)
         controls.pack(fill='x', pady=(0, ui.gap))
-        ui.label(controls, 'Upload a recording', font=ui.title).pack(anchor='w')
+        ui.pixel(controls, 'Upload a recording', BLUE, 'title').pack(anchor='w')
         ui.label(controls, 'Import a completed JSONL file from Drive or this computer. '
                  'InfluxDB keeps the original session and timestamps.', color=MUTED, wraplength=ui.px(790)).pack(
                      anchor='w', pady=(ui.px(5), ui.gap))
         self.upload_path = tk.StringVar(self.window, 'No recording selected')
-        self.choose_upload = ttk.Button(controls, text='Choose recording…', command=self.choose_recording)
+        self.choose_upload = ui.button(controls, 'Choose recording…', self.choose_recording)
         self.choose_upload.pack(side='left')
-        self.upload = ttk.Button(controls, text='Upload to InfluxDB', style='Primary.TButton',
-                                 command=lambda: self.run(self.controller.upload_recording, self.selected_recording))
+        self.upload = ui.button(controls, 'Upload to InfluxDB',
+                                lambda: self.run(self.controller.upload_recording, self.selected_recording),
+                                'Primary.TButton')
         self.upload.pack(side='right')
-        ttk.Entry(controls, textvariable=self.upload_path, state='readonly', font=ui.mono,
+        ttk.Entry(controls, textvariable=self.upload_path, state='readonly', font=ui.body,
                   width=1).pack(side='left', fill='x', expand=True, padx=ui.gap)
         self.upload_log = Log(page, ui, 'Upload log', 'Validation and upload results will appear here.')
         self.upload_log.pack(fill='both', expand=True)
@@ -233,17 +273,17 @@ class TelemetryApp:
         controls.pack(fill='x', pady=(0, ui.gap))
         bar = tk.Frame(controls, bg=PANEL)
         bar.pack(fill='x', pady=(0, ui.px(10)))
-        ui.label(bar, 'Connection quality', font=ui.title).pack(side='left')
-        self.save_report = ttk.Button(bar, text='Save report…', style='Primary.TButton', command=self.save_run_report)
+        ui.pixel(bar, 'Connection quality', BLUE, 'title').pack(side='left')
+        self.save_report = ui.button(bar, 'Save report…', self.save_run_report, 'Primary.TButton')
         self.save_report.pack(side='right')
-        self.copy_summary = ttk.Button(bar, text='Copy summary', command=self.copy_quality)
+        self.copy_summary = ui.button(bar, 'Copy summary', self.copy_quality)
         self.copy_summary.pack(side='right', padx=ui.px(10))
-        self.choose_quality = ttk.Button(bar, text='Choose recording…', command=lambda: self.choose_recording(True))
+        self.choose_quality = ui.button(bar, 'Choose recording…', lambda: self.choose_recording(True))
         self.choose_quality.pack(side='right')
         self.quality_status = tk.StringVar(self.window, 'Stop a session or choose a completed JSONL recording to review reception.')
         ui.label(controls, self.quality_status, color=MUTED, wraplength=ui.px(790)).pack(anchor='w')
         self.details = tk.StringVar(self.window)
-        ui.label(page, self.details, font=ui.mono, color=BLUE, width=1).pack(fill='x', pady=(0, ui.px(10)))
+        ui.label(page, self.details, font=ui.body, color=BLUE, width=1).pack(fill='x', pady=(0, ui.px(10)))
         ui.label(page, f'Rates cover the first to last CAN3 sample. Gaps include silence over {GAP_SECONDS:g} s '
                  'at either end of that span.\nReceive gaps alone cannot establish packet loss or signal strength.',
                  color=MUTED).pack(side='bottom', anchor='w', pady=(ui.px(10), 0))
@@ -255,11 +295,11 @@ class TelemetryApp:
         self.status.configure(text=text, fg=color)
 
     def indicate(self, key, value):
-        color = {'Ready': GREEN, 'Connected': GREEN, 'Available': GREEN, 'Starting…': BLUE,
+        color = {'Ready': CYAN, 'Connected': CYAN, 'Available': CYAN, 'Starting…': BLUE,
                  'No port': AMBER, 'Reconnecting': AMBER, 'Unavailable': RED}.get(value, MUTED)
         if key == 'port':
             self.connected = value == 'Connected'
-        self.indicators[key].configure(text='●  ' + value, fg=color)
+        self.indicators[key].configure(text='■ ' + value, fg=color)
 
     def refresh_ports(self):
         try:
@@ -353,13 +393,13 @@ class TelemetryApp:
             self.started = None
             self.indicate('port', 'Stopped')
         text, style, color = {
-            'idle': ('▶   Start session', 'Primary.TButton', MUTED),
-            'recording': ('■   Stop & save', 'Stop.TButton', GREEN),
+            'idle': ('▶ Start session', 'Primary.TButton', MUTED),
+            'recording': ('■ Stop & save', 'Stop.TButton', CYAN),
             'stopping': ('Stopping…', 'TButton', AMBER),
         }.get(phase, ('Cancel', 'TButton', AMBER))
-        self.state_label.configure(text='●  ' + phase.upper(), fg=color)
-        self.action.configure(text=text, style=style,
-                              state='disabled' if phase == 'stopping' else 'normal')
+        self.state_label.configure(text=phase.upper(), image=self.ui.image('● ' + phase, color))
+        self.ui.button_face(self.action, text, style, 'title')
+        self.action.configure(state='disabled' if phase == 'stopping' else 'normal')
         for widget in (*self.entries, *self.system_buttons, self.check, self.choose_upload):
             widget.configure(state='normal' if idle else 'disabled')
         self.ports.configure(state='readonly' if idle else 'disabled')
@@ -400,7 +440,7 @@ class TelemetryApp:
                 state, color = 'Stale', AMBER
                 stale += 1
             else:
-                state, color = 'Receiving', GREEN
+                state, color = 'Receiving', CYAN
                 fresh += 1
             for strip in self.strips:
                 strip.itemconfigure(f'channel{cid}', fill=color)
@@ -454,7 +494,7 @@ class TelemetryApp:
             for key, value in counts.items():
                 self.counts[key].set(value)
             if self.connected and not self.controller.cancel.is_set() and int(counts['written']):
-                self.message('Recording to InfluxDB and the local recovery file.', GREEN)
+                self.message('Recording to InfluxDB and the local recovery file.', CYAN)
         if 'ERROR ' in line:
             self.message(line.split('ERROR ', 1)[1], RED)
         pending = re.search(r'unwritten queued points=(\d+)', line)

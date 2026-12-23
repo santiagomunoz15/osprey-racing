@@ -50,6 +50,19 @@ class DesktopTests(unittest.TestCase):
             time.sleep(0.01)
         self.assertFalse(self.app.review_busy)
 
+    def test_pixel_readouts_replace_images_during_capture(self):
+        app = self.app
+        self.assertGreater(app.circuit.width(), 0)
+        app.handle_event('state', 'recording')
+        self.assertEqual(app.state_label['text'], 'RECORDING')
+        initial = len(self.window.image_names())
+        for i in range(20):
+            app.elapsed.set(f'01:00:{i:02d}')
+            app.handle_event('log', f'Received={i} written={i} invalid={i} dropped=0')
+        self.assertEqual(app.counts['received'].get(), '19')
+        # A long run must not retain a bitmap for every distinct timer or counter value.
+        self.assertLessEqual(len(self.window.image_names()), initial)
+
     def test_setup_validates_names_and_switches_controls_during_capture(self):
         app = self.app
         self.assertEqual(len(app.tabs.tabs()), 4)

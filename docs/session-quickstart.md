@@ -11,6 +11,7 @@ systems, activate the project environment and run `python scripts/telemetry-gui.
 The top bar shows the session state and elapsed recording time on every tab.
 The blue **Start session** button changes to **Cancel** during setup and to
 **Stop & save** during capture. The dashboard links remain available during capture.
+In narrower windows, **Live dashboard** appears as **Live**.
 
 ![Telemetry Setup with live counters, session fields, system status and the receiver log](telemetry-launcher.png)
 
@@ -64,7 +65,7 @@ no saved runs, it opens the catalog. The latest run can be a simulation; check
 
 Start a session from **Telemetry Setup**, then open **Channel health**.
 Both tabs show the running totals and a strip with one segment per CAN ID in
-channel order. The strip stays gray when capture is idle. During capture,
+channel order. The strip stays dark blue when capture is idle. During capture,
 **Live channels** counts channels currently receiving data.
 
 The table lists all 27 CAN IDs, with status, received frames per second, time
@@ -72,10 +73,10 @@ since the last reading, total frames and unsigned/signed raw values. Type a
 name, CAN ID or status such as `throttle`, `0x022` or `stale` into **Filter
 channels** to narrow the rows. The counters always cover the entire session.
 
-- **Receiving** (green): a valid channel message arrived within two seconds.
-- **Stale** (yellow): the channel was seen but has not updated for over two seconds.
-- **No data** (red): the channel has not been seen during this session.
-- **Stopped**: capture has ended; the last session's counts remain visible.
+- **Receiving** (cyan) means a valid channel message arrived within two seconds.
+- **Stale** (amber) means the channel was seen but has not updated for over two seconds.
+- **No data** (red) means the channel has not been seen during this session.
+- **Stopped** means capture has ended. The last session's counts remain visible.
 
 Health updates about once per second directly from the serial reader, independently
 of InfluxDB writes. Rates average the last five seconds (or elapsed time for a

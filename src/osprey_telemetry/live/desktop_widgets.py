@@ -3,16 +3,18 @@ import sys
 import tkinter as tk
 from tkinter import font, ttk
 
-BG = '#0b1018'
-PANEL = '#141d29'
-FIELD = '#0d1520'
-LINE = '#293648'
-TEXT = '#eef4fc'
-MUTED = '#a1b1c6'
-BLUE = '#4bb6ff'
-GREEN = '#47dca6'
-AMBER = '#ffca71'
-RED = '#ff858b'
+from .pixel import bevel, lettering
+
+BG = '#03070f'
+PANEL = '#0a1626'
+FIELD = '#030b15'
+LINE = '#234567'
+TEXT = '#e2f6ff'
+MUTED = '#98b9d6'
+BLUE = '#38baff'
+CYAN = '#61e5ff'
+AMBER = '#ffc56d'
+RED = '#ff7889'
 
 
 def brand(window, path, width):
@@ -41,67 +43,61 @@ class Theme:
     def __init__(self, window):
         # Keep controls usable on high-DPI displays and smaller trackside laptops.
         scale = window.winfo_fpixels('1i') / 96 if sys.platform != 'darwin' else 1
-        self.scale = min(max(scale, 1), window.winfo_screenwidth() / 980,
-                         (window.winfo_screenheight() - 82) / 690)
+        self.scale = min(max(scale, 1), window.winfo_screenwidth() / 1000,
+                         (window.winfo_screenheight() - 82) / 700)
         px = self.px
-        self.pad = px(18)
-        self.gap = px(16)
-        self.edge = px(24)
+        self.pad = px(16)
+        self.gap = px(14)
+        self.edge = px(20)
         window.configure(bg=BG)
-        window.geometry(f"{min(px(1080), window.winfo_screenwidth() - 40)}x"
-                        f"{min(px(780), window.winfo_screenheight() - 82)}")
-        window.minsize(px(930), px(685))
+        window.geometry(f"{min(px(1120), window.winfo_screenwidth() - 40)}x"
+                        f"{min(px(800), window.winfo_screenheight() - 82)}")
+        window.minsize(px(960), px(694))
 
-        family = font.nametofont('TkDefaultFont', root=window).actual('family')
         fixed = font.nametofont('TkFixedFont', root=window).actual('family')
         if sys.platform == 'win32':
-            family, fixed = 'Segoe UI', 'Consolas'
+            fixed = 'Fixedsys' if self.scale == 1 and 'Fixedsys' in font.families(window) else 'Consolas'
         elif sys.platform == 'darwin':
-            family, fixed = 'Helvetica Neue', 'Menlo'
-        self.body = (family, -px(14))
-        self.bold = (family, -px(14), 'bold')
-        self.caption = (family, -px(12), 'bold')
-        self.title = (family, -px(18), 'bold')
-        self.metric = (family, -px(26), 'bold')
-        self.mono = (fixed, -px(14))
-        self.timer = (fixed, -px(20), 'bold')
+            fixed = 'Menlo'
+        self.body = (fixed, -px(15))
+        self.bold = (fixed, -px(15), 'bold')
+        self.images = {}
+        self.window = window
+        self.skins = []
         style = ttk.Style(window)
         style.theme_use('clam')
         style.configure('.', font=self.body, background=PANEL, foreground=TEXT,
                         bordercolor=LINE, darkcolor=LINE, lightcolor=LINE, focuscolor=BLUE)
         style.configure('TNotebook', background=BG, bordercolor=BG, lightcolor=BG, darkcolor=BG,
-                        tabmargins=(self.edge, 0, 0, 0))
-        # A scalable bottom rule keeps the current page visible without a raised tab.
-        self.tab = tk.PhotoImage(master=window, width=4, height=4)
-        self.tab.put(BG, to=(0, 0, 4, 4))
-        self.active_tab = self.tab.copy()
-        self.active_tab.put(BLUE, to=(0, 1, 4, 4))
-        style.element_create('Nav.tab', 'image', self.tab, ('selected', self.active_tab), border=(0, 0, 0, 3))
-        style.layout('TNotebook.Tab', [('Nav.tab', {'sticky': 'nsew', 'children': [
+                        tabmargins=(self.edge, px(8), 0, 0))
+        self._skin(style, 'Nav', ('#0c2036', '#254565', '#081528', '#051322'),
+                   ('#0d3b65', '#3184bf', '#082647', '#2177b9'),
+                   ('#084983', '#65dbff', '#0062a9', BLUE), selected='selected')
+        style.layout('TNotebook.Tab', [('Nav.border', {'sticky': 'nsew', 'children': [
             ('Notebook.padding', {'sticky': 'nsew', 'children': [
                 ('Notebook.focus', {'sticky': 'nsew', 'children': [('Notebook.label', {'sticky': 'nswe'})]})]})]})])
-        tab_padding = (px(11), px(10))
-        style.configure('TNotebook.Tab', font=self.bold, padding=tab_padding, foreground=MUTED)
-        style.map('TNotebook.Tab', foreground=[('selected', BLUE), ('active', TEXT)],
-                  padding=[('selected', tab_padding)],
-                  expand=[('selected', (0, 0, 0, 0))])
-
-        for name, base, hover, ink in (
-                ('TButton', '#233145', '#32455e', TEXT),
-                ('Primary.TButton', '#29aaff', '#65c5ff', '#031521'),
-                ('Stop.TButton', RED, '#ffa5a8', '#290910'),
-                ('Link.TButton', BG, PANEL, BLUE),
-                ('Small.TButton', PANEL, '#233145', MUTED)):
-            style.configure(name, font=self.bold, background=base, foreground=ink,
-                            relief='flat', borderwidth=0, anchor='center', width=0,
-                            padding=(px(12), px(8)), focuscolor=ink)
-            style.map(name, background=[('disabled', PANEL), ('pressed', '#426181'), ('active', hover)],
-                      foreground=[('disabled', '#74859c'), ('pressed', TEXT)],
-                      bordercolor=[('focus', BLUE)])
-        style.configure('Small.TButton', padding=(px(8), px(3)), font=self.body)
-        style.configure('Link.TButton', padding=(px(8), px(6)))
+        style.configure('TNotebook.Tab', padding=(px(7), px(7)))
+        style.map('TNotebook.Tab', padding=[], expand=[])
+        self._skin(style, 'Key', ('#143858', '#3976a6', '#0c233b', '#020711'),
+                   ('#105188', '#6aceff', '#003869', BLUE),
+                   ('#0d365e', '#07213c', '#2275ad', BLUE))
+        self._skin(style, 'Primary', ('#34baff', '#adf2ff', '#0072c9', '#001323'),
+                   ('#7bdaff', '#e6fcff', '#009cee', BLUE),
+                   ('#1498e2', '#0064b4', '#4dc7ff', CYAN))
+        self._skin(style, 'Stop', (RED, '#ffc5ca', '#b82f4d', '#250710'),
+                   ('#ff99a8', '#ffdeea', '#d03457', RED),
+                   ('#e64f64', '#b8334a', '#ff9f9f', RED))
+        for key, name in [('Key', 'TButton'), ('Primary', 'Primary.TButton'), ('Stop', 'Stop.TButton')]:
+            style.layout(name, [(key + '.border', {'sticky': 'nsew', 'children': [
+                ('Button.focus', {'sticky': 'nsew', 'children': [
+                    ('Button.padding', {'sticky': 'nsew', 'children': [('Button.label', {'sticky': 'nswe'})]})]})]})])
+            style.configure(name, anchor='center', width=0, focuscolor=TEXT,
+                            padding=(px(9), px(6)) if key == 'Key' else (px(10), px(8)))
+            style.map(name, background=[('disabled', PANEL), ('active', PANEL)])
+        style.configure('Small.TButton', padding=(px(6), px(2)))
+        style.configure('Link.TButton', padding=(px(5), px(5)))
         for name in ('TEntry', 'TCombobox'):
-            style.configure(name, padding=px(8), fieldbackground=FIELD, insertcolor=TEXT,
+            style.configure(name, padding=px(7), fieldbackground=FIELD, insertcolor=TEXT,
                             arrowcolor=TEXT, arrowsize=px(15), selectbackground='#255a88',
                             selectforeground=TEXT)
             style.map(name, fieldbackground=[('disabled', PANEL), ('readonly', FIELD)],
@@ -114,14 +110,57 @@ class Theme:
                                selectForeground=TEXT, font=self.body).items():
             window.option_add('*TCombobox*Listbox.' + key, value)
         style.configure('Treeview', rowheight=px(30), background=FIELD, fieldbackground=FIELD,
-                        borderwidth=0, font=self.mono)
+                        borderwidth=0, font=self.body)
         style.map('Treeview', background=[('selected', '#1d507b')], foreground=[('selected', TEXT)])
-        style.configure('Treeview.Heading', font=self.bold, background='#202d3e',
+        style.configure('Treeview.Heading', font=self.bold, background='#153657',
                         foreground=TEXT, padding=px(7), relief='flat')
         style.map('Treeview.Heading', background=[('active', LINE)])
-        style.configure('Vertical.TScrollbar', background='#35465c', troughcolor=FIELD,
+        style.configure('Vertical.TScrollbar', background='#184d7a', troughcolor=FIELD,
                         borderwidth=0, arrowcolor=MUTED, arrowsize=px(13))
-        style.map('Vertical.TScrollbar', background=[('active', '#506682')])
+        style.map('Vertical.TScrollbar', background=[('active', BLUE)])
+
+    def _skin(self, style, name, base, hover, selected_fill, selected='pressed'):
+        images = [bevel(self.window, *colors) for colors in (
+            base, hover, selected_fill, ('#101d2c', '#233751', '#09121f', '#06101e'))]
+        self.skins.extend(images)
+        style.element_create(name + '.border', 'image', images[0], ('disabled', images[3]),
+                             (selected, images[2]), ('active', images[1]), border=6, padding=5)
+
+    def image(self, text, color=TEXT, size='small'):
+        key = (text, color, size)
+        if key not in self.images:
+            self.images[key] = lettering(self.window, text, color, size, self.px)
+        return self.images[key]
+
+    def pixel(self, parent, text, color=TEXT, size='small'):
+        return self.label(parent, text, image=self.image(text, color, size))
+
+    def readout(self, parent, variable, color=TEXT, warning=None):
+        label = self.label(parent, variable)
+
+        def redraw(*_):
+            text = variable.get()
+            if text != getattr(label, 'last_text', None):
+                label.last_text = text
+                ink = warning if warning and int(text) else color
+                label.image = lettering(self.window, text, ink, 'score', self.px)
+                label.configure(image=label.image)
+
+        variable.trace_add('write', redraw)
+        redraw()
+        return label
+
+    def button(self, parent, text, command, style='TButton'):
+        button = ttk.Button(parent, command=command)
+        self.button_face(button, text, style)
+        return button
+
+    def button_face(self, button, text, style, size='small'):
+        ink = BG if style in ('Primary.TButton', 'Stop.TButton') else TEXT
+        if style == 'Link.TButton':
+            ink = CYAN
+        button.configure(text=text, style=style,
+                         image=(self.image(text, ink, size), 'disabled', self.image(text, '#627e98', size)))
 
     def px(self, value):
         return round(value * self.scale)
@@ -132,23 +171,27 @@ class Theme:
                         anchor='w', justify='left', bd=0, padx=0, pady=0, **options)
 
     def panel(self, parent):
-        return tk.Frame(parent, bg=PANEL, highlightthickness=1, highlightbackground=LINE,
-                        padx=self.pad, pady=self.px(14))
+        box = tk.Frame(parent, bg=PANEL, highlightthickness=2, highlightbackground=LINE,
+                       padx=self.pad, pady=self.px(14))
+        # Keep edge details outside the content padding.
+        tk.Frame(box, bg='#4078a6', height=2).place(x=0, y=0, relwidth=1, bordermode='outside')
+        tk.Frame(box, bg=BLUE, height=2, width=self.px(40)).place(x=0, y=0, bordermode='outside')
+        return box
 
     def table(self, parent, columns):
-        frame = tk.Frame(parent, bg=FIELD, highlightthickness=1, highlightbackground=LINE)
+        frame = tk.Frame(parent, bg=FIELD, highlightthickness=2, highlightbackground=LINE)
         frame.pack(fill='both', expand=True)
         table = ttk.Treeview(frame, columns=[key for key, _, _ in columns], show='headings', height=1)
         for key, title, width in columns:
             anchor = 'w' if key in ('id', 'channel', 'state') else 'e'
-            table.heading(key, text=title, anchor=anchor)
+            table.heading(key, text=title.upper(), anchor=anchor)
             table.column(key, width=self.px(width), anchor=anchor, minwidth=self.px(45),
                          stretch=key == 'channel')
         scrollbar = ttk.Scrollbar(frame, command=table.yview)
         table.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side='right', fill='y')
         table.pack(fill='both', expand=True)
-        for tag, color in [('Receiving', GREEN), ('Stale', AMBER), ('No data', RED), ('Stopped', MUTED)]:
+        for tag, color in [('Receiving', CYAN), ('Stale', AMBER), ('No data', RED), ('Stopped', MUTED)]:
             table.tag_configure(tag, foreground=color)
         return table
 
@@ -156,16 +199,16 @@ class Theme:
 class Log(tk.Frame):
     """Selectable, bounded output. Preserve scroll position while reading history."""
     def __init__(self, parent, theme, title, hint):
-        super().__init__(parent, bg=FIELD, highlightthickness=1, highlightbackground=LINE)
+        super().__init__(parent, bg=FIELD, highlightthickness=2, highlightbackground=LINE)
         bar = tk.Frame(self, bg=PANEL, padx=theme.pad, pady=theme.px(6))
         bar.pack(fill='x')
-        theme.label(bar, '>_', font=theme.mono, color=BLUE).pack(side='left', padx=(0, theme.px(10)))
-        theme.label(bar, title, font=theme.bold).pack(side='left')
-        ttk.Button(bar, text='Clear', style='Small.TButton', command=self.clear).pack(side='right')
+        theme.pixel(bar, '>_', BLUE, 'title').pack(side='left', padx=(0, theme.px(10)))
+        theme.pixel(bar, title).pack(side='left')
+        theme.button(bar, 'Clear', self.clear, 'Small.TButton').pack(side='right')
         self.path = tk.StringVar(self)
         theme.label(bar, self.path, color=MUTED, width=1).pack(side='right', fill='x', expand=True,
                                                           padx=theme.gap)
-        self.output = tk.Text(self, font=theme.mono, bg=FIELD, fg=TEXT, wrap='word', height=1, width=1,
+        self.output = tk.Text(self, font=theme.body, bg=FIELD, fg=TEXT, wrap='word', height=1, width=1,
                               relief='flat', highlightthickness=0, padx=theme.pad, pady=theme.px(10),
                               selectbackground='#255a88', selectforeground=TEXT, spacing1=2)
         scrollbar = ttk.Scrollbar(self, command=self.output.yview)
