@@ -69,10 +69,11 @@ Generate `.env` directly; do not copy another teammate's credentials:
 python scripts/setup-env.py
 ```
 
-The script adds missing credentials and preserves existing values. Do not first
-copy the blank password entries in `.env.example`: the generator checks whether
-keys exist, not whether their values are blank. `.env.example` is a settings
-reference. Keep the populated `.env` private.
+The script fills missing or empty credential entries and preserves populated
+values. If the launcher reports a missing variable such as `INFLUX_ADMIN_PASSWORD`,
+run the script again. Keep the populated `.env` private. On an existing database,
+recover its original credentials if they were lost. Newly generated values only
+initialize a new database.
 
 Open Docker Desktop and wait for its engine, then run:
 

@@ -177,7 +177,12 @@ class SessionController:
             raise SetupError('Local credentials are missing. Run python scripts/setup-env.py once, then retry.')
         config = command([docker, 'compose', 'config', '--quiet'], self.root)
         if config.returncode:
-            raise SetupError('Telemetry configuration is incomplete. Check .env and the setup guide.')
+            # Compose diagnostics can include expanded values. Only expose known key names.
+            missing = re.search(r'\b(GRAFANA_ADMIN_PASSWORD|INFLUX_ADMIN_PASSWORD|INFLUX_DB_API_TOKEN)\b',
+                                config.stderr or '')
+            if missing:
+                raise SetupError(f'{missing[1]} is missing or empty. Run python scripts/setup-env.py, then retry.')
+            raise SetupError('Docker Compose configuration failed. Run docker compose config --quiet for details.')
 
     def _wait_for_service(self, name, url):
         deadline = time.monotonic() + 45

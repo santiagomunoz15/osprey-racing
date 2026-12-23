@@ -19,6 +19,33 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class LauncherTests(unittest.TestCase):
+    def test_compose_error_names_missing_key_without_exposing_values(self):
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / '.env').touch()
+            controller = launcher.SessionController(root)
+            for diagnostic, hint in [('required variable INFLUX_ADMIN_PASSWORD is missing a value',
+                                      'INFLUX_ADMIN_PASSWORD'),
+                                     ('invalid yaml', 'docker compose config --quiet')]:
+                failure = subprocess.CompletedProcess([], 1, stderr=diagnostic + ' private-value')
+                with patch.object(launcher, 'command', return_value=failure), self.assertRaises(launcher.SetupError) as e:
+                    controller._check_configuration('docker')
+                self.assertIn(hint, str(e.exception))
+                self.assertNotIn('private-value', str(e.exception))
+
+    def test_credentials_setup_fills_blanks_without_rotating_settings(self):
+        from runpy import run_path
+        setup = run_path(str(ROOT / 'scripts/setup-env.py'))['setup']
+        with tempfile.TemporaryDirectory() as root:
+            env = Path(root) / '.env'
+            env.write_text('GRAFANA_ADMIN_PASSWORD=\nINFLUX_DB_API_TOKEN=keep-me\n# local settings')
+            setup(env)
+            filled = env.read_text()
+            self.assertRegex(filled, r'GRAFANA_ADMIN_PASSWORD=[0-9a-f]{64}')
+            self.assertRegex(filled, r'INFLUX_ADMIN_PASSWORD=[0-9a-f]{64}')
+            self.assertIn('INFLUX_DB_API_TOKEN=keep-me\n# local settings\n', filled)
+            setup(env)
+            self.assertEqual(env.read_text(), filled)
+
     def test_upload_runs_replay_with_selected_path_and_reports_result(self):
         controller = launcher.SessionController(ROOT)
         with tempfile.TemporaryDirectory() as temporary:
